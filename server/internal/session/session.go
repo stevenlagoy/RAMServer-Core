@@ -345,6 +345,29 @@ func (s *Session) GenerateJoinToken(ctx context.Context, clientID string, seq ui
 	return err
 }
 
+// Marks clientID as disconnected and holds their seat for grace. If they don't resume in time, they are removed
+// as if they had left, ending any running match. Ignored unless sender is still the member's connection, so a
+// connection that was replaced when its player resumed elsewhere can't disconnect them
+func (s *Session) Disconnect(ctx context.Context, clientID string, sender Sender, grace time.Duration) {
+	s.send(ctx, sessionMsg{disconnect: &disconnectMsg{clientID: clientID, sender: sender, grace: grace}})
+}
+
+// Moves clientID's seat to a new connection after they authenticated again with their reconnect token. On
+// success the session itself sends sender the AuthResponse to seq, naming this session, followed by the
+// session's current StateUpdate, so the two always arrive in that order. Returns ErrNotInSession if
+// clientID no longer has a seat here, in which case the caller sends the AuthResponse itself
+func (s *Session) Resume(ctx context.Context, clientID, reconnectToken string, seq uint64, sender Sender) error {
+	reply := make(chan error, 1)
+	if !s.send(ctx, sessionMsg{resume: &resumeMsg{clientID: clientID, reconnectToken: reconnectToken, seq: seq, sender: sender, reply: reply}}) {
+		return s.noReplyErr(ctx)
+	}
+	err, ok := await(ctx, s, reply)
+	if !ok {
+		return s.noReplyErr(ctx)
+	}
+	return err
+}
+
 func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 	if _, ok := s.members[req.clientID]; !ok {
 		req.reply <- ErrNotInSession

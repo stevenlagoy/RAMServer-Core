@@ -30,6 +30,7 @@ func testConfig() ServerConfig {
 		PingInterval:        50 * time.Millisecond,
 		OutQueueSize:        8,
 		MaxConnectionsOneIP: 8,
+		ReconnectGrace:      time.Minute, // longer than any test; the grace period tests set their own
 	}
 }
 
@@ -196,6 +197,13 @@ func expectNoMessage(t *testing.T, conn net.Conn, r *bufio.Reader) {
 // authenticate dials addr and completes Connect and Auth, returning the connection, its reader, and the issued player_id
 func authenticate(t *testing.T, addr, displayName string) (net.Conn, *bufio.Reader, string) {
 	t.Helper()
+	conn, r, playerID, _ := authenticateWithToken(t, addr, displayName)
+	return conn, r, playerID
+}
+
+// authenticateWithToken is authenticate, also returning the issued reconnect_token
+func authenticateWithToken(t *testing.T, addr, displayName string) (net.Conn, *bufio.Reader, string, string) {
+	t.Helper()
 	conn := dialTestClient(t, addr)
 	r := bufio.NewReader(conn)
 	sendMessage(t, conn, &pb.ClientMessage{
@@ -217,7 +225,7 @@ func authenticate(t *testing.T, addr, displayName string) (net.Conn, *bufio.Read
 	if auth.GetPlayerId() == "" || auth.GetReconnectToken() == "" || auth.GetPlayerId() == auth.GetReconnectToken() {
 		t.Fatalf("expected a server-issued player_id and a separate reconnect_token, got %v", auth)
 	}
-	return conn, r, auth.GetPlayerId()
+	return conn, r, auth.GetPlayerId(), auth.GetReconnectToken()
 }
 
 // connectOnly dials addr and completes ConnectRequest but not AuthRequest
@@ -884,7 +892,10 @@ func TestSessionOutlivesItsCreator(t *testing.T) {
 	expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS)
 
 	alice.Close()
-	time.Sleep(100 * time.Millisecond) // let the server see the disconnect and cancel Alice's connection context
+	// Bob is told Alice disconnected, which also shows the server has cancelled her connection context
+	if alice := expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS).GetPlayers()[0]; alice.GetConnected() {
+		t.Fatalf("expected Alice to be shown disconnected, got %v", alice)
+	}
 
 	sendMessage(t, bob, actionRequest(5, sessionID, "NoOp"))
 	expectState(t, bob, bobR, 5, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS)
