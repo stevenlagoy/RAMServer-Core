@@ -121,46 +121,48 @@ func (s *FirestoreStore) SaveMatch(ctx context.Context, record MatchRecord) (int
 
 	// Both identity checks and the insert are transactional. An identical retry
 	// succeeds; a different record with the same identity remains an error.
-	err = s.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
-		sessionSnap, sessionErr := tx.Get(sessionRef)
-		if sessionErr != nil && status.Code(sessionErr) != codes.NotFound {
-			return sessionErr
-		}
-		if sessionErr == nil {
-			var existingSession firestoreSessionDocument
-			if err := sessionSnap.DataTo(&existingSession); err != nil {
-				return err
+	err = retryTransientFirestoreWrite(ctx, func() error {
+		return s.client.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+			sessionSnap, sessionErr := tx.Get(sessionRef)
+			if sessionErr != nil && status.Code(sessionErr) != codes.NotFound {
+				return sessionErr
 			}
-			if existingSession.GameID != record.GameID {
-				return fmt.Errorf("persistence: session %s belongs to game %s, not %s", record.SessionID, existingSession.GameID, record.GameID)
+			if sessionErr == nil {
+				var existingSession firestoreSessionDocument
+				if err := sessionSnap.DataTo(&existingSession); err != nil {
+					return err
+				}
+				if existingSession.GameID != record.GameID {
+					return fmt.Errorf("persistence: session %s belongs to game %s, not %s", record.SessionID, existingSession.GameID, record.GameID)
+				}
 			}
-		}
 
-		matchSnap, matchErr := tx.Get(ref)
-		if matchErr != nil && status.Code(matchErr) != codes.NotFound {
-			return matchErr
-		}
-		if matchErr == nil {
-			var existingDoc firestoreMatchDocument
-			if err := matchSnap.DataTo(&existingDoc); err != nil {
-				return err
+			matchSnap, matchErr := tx.Get(ref)
+			if matchErr != nil && status.Code(matchErr) != codes.NotFound {
+				return matchErr
 			}
-			var existing MatchRecord
-			if err := json.Unmarshal(existingDoc.JSON, &existing); err != nil {
-				return err
+			if matchErr == nil {
+				var existingDoc firestoreMatchDocument
+				if err := matchSnap.DataTo(&existingDoc); err != nil {
+					return err
+				}
+				var existing MatchRecord
+				if err := json.Unmarshal(existingDoc.JSON, &existing); err != nil {
+					return err
+				}
+				if !reflect.DeepEqual(normalizeMatch(existing), normalizeMatch(record)) {
+					return fmt.Errorf("persistence: conflicting data for session %s match %d", record.SessionID, record.MatchNumber)
+				}
+				return nil
 			}
-			if !reflect.DeepEqual(normalizeMatch(existing), normalizeMatch(record)) {
-				return fmt.Errorf("persistence: conflicting data for session %s match %d", record.SessionID, record.MatchNumber)
-			}
-			return nil
-		}
 
-		if sessionErr != nil {
-			if err := tx.Create(sessionRef, firestoreSessionDocument{GameID: record.GameID}); err != nil {
-				return err
+			if sessionErr != nil {
+				if err := tx.Create(sessionRef, firestoreSessionDocument{GameID: record.GameID}); err != nil {
+					return err
+				}
 			}
-		}
-		return tx.Create(ref, doc)
+			return tx.Create(ref, doc)
+		})
 	})
 	if err != nil {
 		return 0, fmt.Errorf("persistence: save match in Firestore: %w", err)

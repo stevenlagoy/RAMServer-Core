@@ -199,11 +199,15 @@ an in-flight match cannot be guaranteed durable unless the save completes.
 
 **Failure-recovery difference:** local SQLite uses a *durable pending-record
 directory* and disk-backed replay. Cloud Run does not have persistent local
-storage, so the Firestore adapter relies on remote transactional writes and
-Firestore's own transaction retries; it does **not** have the local disk-based
-pending-write recovery guarantee. If the remote write fails completely, the
-session logs the failure and that record may be lost. Strengthening this would
-require a separate durable queue or journal.
+storage, so the Firestore adapter relies on remote transactional writes,
+the SDK's built-in transaction conflict retries, and three additional bounded
+retries for transient gRPC failures (UNAVAILABLE, DEADLINE_EXCEEDED, ABORTED).
+Permanent failures such as PERMISSION_DENIED are not retried. It does **not**
+have the local disk-based pending-write recovery guarantee. When all attempts
+fail, the session logs the error but still finishes the match; the record may
+be lost if the Cloud Run instance stops. These retries improve availability,
+**not guaranteed durability** during a prolonged outage. Stronger delivery
+requires a separate durable queue or journal.
 
 ### Development with the Firestore emulator
 
