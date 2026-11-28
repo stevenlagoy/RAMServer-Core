@@ -34,13 +34,28 @@ func main() {
 		return &chess.Game{}
 	})
 
-	// Cloud Run supplies PORT. Use HTTP/WebSocket mode
+	// Cloud Run supplies PORT. Keep its match records in durable Firestore,
+	// never in the ephemeral Cloud Run container filesystem.
 	if port := os.Getenv("PORT"); port != "" {
+		if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
+			log.Fatal("Cloud Run requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
+		}
+		projectID := os.Getenv("FIRESTORE_PROJECT_ID")
+		if projectID == "" {
+			projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
+		}
+		cloudStore, err := persistence.OpenFirestore(ctx, projectID)
+		if err != nil {
+			log.Fatalf("Failed to initialize Firestore: %v", err)
+		}
+		defer cloudStore.Close()
+
 		addr := ":" + port
+		handler := server.NewWebSocketHandler(ctx, server.DefaultConfig(), games, cloudStore)
 
 		httpServer := &http.Server{
 			Addr:              addr,
-			Handler:           server.NewWebSocketHandler(ctx, server.DefaultConfig(), games),
+			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 		}
 
@@ -55,9 +70,14 @@ func main() {
 		<-ctx.Done()
 		log.Println("Shutdown signal received")
 
+		// The HTTP server does not wait for hijacked WebSocket connections.
+		// Finish the session actors (including their terminal match saves)
+		// before closing the Firestore client.
+		handler.Shutdown()
+
 		shutdownCtx, cancel := context.WithTimeout(
 			context.Background(),
-			10*time.Second,
+			5*time.Second,
 		)
 		defer cancel()
 

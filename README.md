@@ -122,8 +122,7 @@ completed matches and their actions are stored there. Pending recovery records
 are kept in `data/pending/` by default.
 
 See the [SQLite persistence guide](docs/persistence.md) for configuration,
-queries, Docker volume testing, failure recovery, and the current Cloud Run
-limitation.
+queries, Docker volume testing, failure recovery, and Firestore-backed Cloud Run deployment.
 
 ## Convenience scripts
 

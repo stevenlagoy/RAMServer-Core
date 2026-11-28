@@ -13,7 +13,6 @@ steps:
         echo "=== GO MODULE ==="
         ls -la server/go.mod server/go.sum
 
-steps:
   - name: gcr.io/cloud-builders/docker
     id: Build
     args:
@@ -47,6 +46,9 @@ steps:
       - >-
         --labels=managed-by=gcp-cloud-build-deploy-cloud-run,commit-sha=$COMMIT_SHA,gcb-build-id=$BUILD_ID,gcb-trigger-id=$_TRIGGER_ID
       - --region=$_DEPLOY_REGION
+      # RAMServer sessions live in memory; do not split games across instances.
+      - --max-instances=1
+      - --update-env-vars=RAMSERVER_PERSISTENCE_BACKEND=firestore,FIRESTORE_PROJECT_ID=$_AR_PROJECT_ID
       - --quiet
 
 images:

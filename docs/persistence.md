@@ -5,14 +5,11 @@ file using the pure-Go `modernc.org/sqlite` driver. No separate SQLite server,
 credentials, or manual schema setup are required. Starting the TCP server
 creates the database as needed and applies its schema migration.
 
-**Cloud Run limitation:** when the `PORT` environment variable is set,
-`cmd/ramserver/main.go` starts an HTTP/WebSocket server using
-`server.NewWebSocketHandler(...)` and returns **before initializing SQLite**.
-Consequently, the Cloud Run mode in this branch does **not** save matches in
-this database. Even after wiring it in, Cloud Run's ephemeral instance storage
-is not a durable SQLite database location; a durable storage design would still
-be required. Do not interpret a successful Cloud Run deployment as proof of
-persisted match history.
+**Cloud deployment:** local TCP and Docker Compose continue using SQLite.
+When `PORT` is set, the HTTP/WebSocket service instead uses Google Cloud
+Firestore for durable match records; this must be explicitly configured with
+`RAMSERVER_PERSISTENCE_BACKEND=firestore` and `FIRESTORE_PROJECT_ID`. Cloud
+Run's local disk is temporary and cannot safely host the shared SQLite file.
 
 ## Quick start (local TCP)
 
@@ -134,21 +131,101 @@ than relying on a live file copy. Avoid `docker compose down -v`: `-v` deletes
 named volumes and their databases. The repository's test clients and automated
 smoke tests can create a completed chess match before this check.
 
-## Cloud deployment and operations
+## Google Cloud Run persistence (Firestore)
 
-The repository includes a Cloud Build / Cloud Run deployment workflow. Its
-HTTP/WebSocket startup path does **not** currently open or pass the SQLite
-store, so it does not provide the same persistence behavior as local TCP or
-Compose. Cloud Run's per-instance filesystem is ephemeral and multiple
-instances may run concurrently; adding a local SQLite file there would not
-provide durable, shared match history. Do not use an object-storage FUSE mount
-as a drop-in SQLite file store without verifying required locking semantics.
-A durable VM/container host with an attached persistent volume is a simpler
-fit for this SQLite design; otherwise, a remote database backend would need
-separate implementation.
+Cloud Run uses the **same `persistence.Store` interface** as the local SQLite
+implementation. It writes one Firestore document per completed match into
+`ramserver_matches` and stores a separate `ramserver_sessions` identity record.
+Each match document contains an encoded `MatchRecord` (including participants,
+actions, timestamps, and state versions). Firestore transactions preserve
+unique `(session_id, match_number)` semantics: identical retries succeed and
+conflicting duplicates fail. Match IDs on this backend are deterministic,
+positive 63-bit identifiers, **not** sequential SQLite autoincrement IDs.
 
-Keep the SQLite database and pending recovery directory backed up using a
+**Data limitations:** Firestore documents are limited to 1 MiB. This adapter
+caps serialized match records at 800 KiB to reserve overhead. Larger histories
+will require moving actions into subcollections or Cloud Storage. Firestore
+stores terminated matches, **not live game sessions**. `GetMatch` works through
+the Go interface; persisted match history is not yet exposed via the client
+protocol. SQLite records from local development are not copied to Firestore.
+
+### One-time Google Cloud setup
+
+Use the existing Google Cloud project in the repository's `cloudbuild.yaml`.
+The project currently deploys `ramserver-core` in `us-east5`. You need the
+Google Cloud SDK and permission to create a Firestore database and assign IAM
+roles. The `(default)` database must be Firestore **Native mode**.
+
+```sh
+gcloud services enable firestore.googleapis.com --project=ramserver-core
+# Check whether a Firestore database already exists before creating one.
+gcloud firestore databases list --project=ramserver-core
+gcloud firestore databases create --project=ramserver-core \
+  --database='(default)' --location=us-east5 --type=firestore-native --edition=standard
+```
+
+The create command is required **only if the default database does not exist**.
+Choose the location intentionally; changing a database location afterward is
+not trivial. Google Cloud billing and quotas apply. Firestore offers a free
+daily allowance for eligible standard databases, but usage beyond it is billed.
+
+Create a dedicated service account and grant it least-privilege access to
+Firestore. Do not ship service account key files in the container.
+
+```sh
+gcloud iam service-accounts create ramserver-persistence --project=ramserver-core \
+  --display-name='RAMServer Firestore access'
+gcloud projects add-iam-policy-binding ramserver-core \
+  --member='serviceAccount:ramserver-persistence@ramserver-core.iam.gserviceaccount.com' \
+  --role='roles/datastore.user'
+gcloud run services update ramserver-core --region=us-east5 \
+  --service-account=ramserver-persistence@ramserver-core.iam.gserviceaccount.com \
+  --max-instances=1 \
+  --update-env-vars=RAMSERVER_PERSISTENCE_BACKEND=firestore,FIRESTORE_PROJECT_ID=ramserver-core
+```
+
+`cloudbuild.yaml` also configures the Firestore backend environment variables
+and a maximum of one instance for each deployment. The one-instance limit is
+necessary **for now** because the server keeps active lobby and game state
+in each process. Firestore makes completed matches durable but does not make
+live sessions shared across instances or revisions.
+
+To verify, deploy the updated image, connect two real WebSocket clients to
+`wss://<cloud-run-service-url>/connect`, complete a match, then inspect
+Firestore's `ramserver_matches` collection. Deploy or restart the service and
+confirm the same match document still exists. Also test an unfinished match
+interrupted by an orderly shutdown; Cloud Run can terminate abruptly, so
+an in-flight match cannot be guaranteed durable unless the save completes.
+
+**Failure-recovery difference:** local SQLite uses a *durable pending-record
+directory* and disk-backed replay. Cloud Run does not have persistent local
+storage, so the Firestore adapter relies on remote transactional writes and
+Firestore's own transaction retries; it does **not** have the local disk-based
+pending-write recovery guarantee. If the remote write fails completely, the
+session logs the failure and that record may be lost. Strengthening this would
+require a separate durable queue or journal.
+
+### Development with the Firestore emulator
+
+A local Firestore emulator can test the cloud adapter without affecting
+production data:
+
+```sh
+# Start the emulator in another terminal (requires gcloud emulator setup).
+gcloud emulators firestore start --host-port=127.0.0.1:8085
+# From server/, after `buf generate` and `go mod tidy`:
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 go test ./internal/persistence -run '^TestFirestoreEmulatorRoundTrip$' -count=1 -v
+```
+
+Regular local Docker Compose should remain on SQLite. Cloud Run's automatic
+service account credentials are used by the Go Firestore SDK; no database
+password or separate connection string is required.
+
+## Operations and remaining limitations
+
+Keep local SQLite databases and recovery directories backed up using a
 consistent strategy; SQLite's backup API is preferable for online backups.
-The DB and recovery paths must be excluded from Git. Monitor startup logs for
-unrecovered files, and plan schema migrations and any retention policy changes
-explicitly before deployment.
+Monitor startup logs for unrecovered local files, monitor Firestore quota and
+write failures in cloud logs, and plan retention explicitly. Do not attempt to
+mount Google Cloud Storage FUSE and point SQLite at it: that mount does not
+provide the locking and patching semantics expected by SQLite.
