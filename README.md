@@ -88,13 +88,13 @@ The server listens on `localhost:8080`. Stop it with `Ctrl+C` and remove the con
 **Linux / macOS (bash)**
 ```bash
 cd server
-go run ./cmd/ramserver --addr :8080
+go run ./cmd/ramserver
 ```
 
 **Windows (cmd)**
 ```cmd
 cd server
-go run .\cmd\ramserver --addr :8080
+go run .\cmd\ramserver
 ```
 
 ### 5. Run the tests
@@ -112,6 +112,18 @@ go test -race ./...
 ```
 
 `-race` requires a C toolchain on Windows. If it fails, drop the flag locally; CI runs the race detector on every pull request regardless.
+
+## SQLite match persistence
+
+The local TCP server creates an embedded SQLite database automatically when it
+starts. No separate database server or manual schema installation is needed.
+When launched from `server/`, the default file is `data/ramserver.sqlite`;
+completed matches and their actions are stored there. Pending recovery records
+are kept in `data/pending/` by default.
+
+See the [SQLite persistence guide](docs/persistence.md) for configuration,
+queries, Docker volume testing, failure recovery, and the current Cloud Run
+limitation.
 
 ## Convenience scripts
 
@@ -151,7 +163,7 @@ Rebase your branch onto `main` before opening a pull request.
 
 ## Documentation
 
-- [Wire protocol specification](docs/protocol.md)
+- [Wire protocol specification](proto/README.md)
 - [Contributing guidelines](CONTRIBUTING.md)
 - [Project Proposal](docs/PROJECT-PROPOSAL.md)
 - [Team Policies](docs/TEAM-POLICIES.md)
