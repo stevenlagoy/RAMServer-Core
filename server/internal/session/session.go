@@ -300,6 +300,12 @@ func (s *Session) Run(ctx context.Context) {
 				return // handle nothing else, so no one joins a Session that has been removed
 			}
 		case <-ctx.Done():
+			// The ruleset did not produce a terminal result before shutdown.
+			// Preserve the unfinished match without declaring a winner or draw.
+			if s.current != nil {
+				s.saveTerminalMatch("ABORTED", nil, false)
+				s.current = nil
+			}
 			return
 		}
 	}

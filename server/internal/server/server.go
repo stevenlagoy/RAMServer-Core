@@ -113,6 +113,9 @@ func Serve(
 			case <-ctx.Done():
 				log.Println("Waiting for connections to close...")
 				waitTimeout(&wg, config.CloseTimeout)
+				// Session shutdown saves unfinished matches. Wait before the caller
+				// closes SQLite or its disk-backed recovery store.
+				sessions.Shutdown()
 				log.Println("Server stopped")
 				return nil
 			default:

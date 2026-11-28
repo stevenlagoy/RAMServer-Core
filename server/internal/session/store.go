@@ -16,6 +16,8 @@ type SessionStore struct {
 	mu       sync.Mutex
 	sessions map[string]storedSession
 	persist  persistence.Store
+	closing  bool
+	workers  sync.WaitGroup
 }
 
 type storedSession struct {
@@ -43,6 +45,9 @@ func NewSessionStore(ctx context.Context, stores ...persistence.Store) *SessionS
 func (st *SessionStore) Create(id, gameName string, g game.Game, public bool) (*Session, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if st.closing || st.ctx.Err() != nil {
+		return nil, ErrSessionClosed
+	}
 	if _, exists := st.sessions[id]; exists {
 		return nil, fmt.Errorf("session: id %q already in use", id)
 	}
@@ -50,7 +55,11 @@ func (st *SessionStore) Create(id, gameName string, g game.Game, public bool) (*
 	s := NewSession(id, gameName, g, public, st.persist)
 	s.onEmpty = func() { st.Remove(id) }
 	st.sessions[id] = storedSession{session: s, cancel: cancel}
-	go s.Run(ctx)
+	st.workers.Add(1)
+	go func() {
+		defer st.workers.Done()
+		s.Run(ctx)
+	}()
 	return s, nil
 }
 
@@ -90,4 +99,22 @@ func (st *SessionStore) Remove(id string) {
 	if ok {
 		stored.cancel()
 	}
+}
+
+// Shutdown stops all sessions and waits for their Run goroutines to finish.
+// Calling this before closing the persistence store ensures terminal writes complete.
+// New sessions cannot be created after shutdown begins.
+func (st *SessionStore) Shutdown() {
+	st.mu.Lock()
+	st.closing = true
+	cancels := make([]context.CancelFunc, 0, len(st.sessions))
+	for _, stored := range st.sessions {
+		cancels = append(cancels, stored.cancel)
+	}
+	st.mu.Unlock()
+
+	for _, cancel := range cancels {
+		cancel()
+	}
+	st.workers.Wait()
 }

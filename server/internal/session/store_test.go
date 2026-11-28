@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 )
 
@@ -320,4 +322,68 @@ func TestSessionStoreConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// Canceling the server stops sessions only after their active matches have been persisted.
+func TestShutdownPersistsActiveMatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "matches.sqlite")
+	db, err := persistence.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	st := NewSessionStore(ctx, db)
+	defer func() {
+		cancel()
+		st.Shutdown()
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	s, err := st.Create("shutdown-session", "stub", &StubGame.StubGame{EndAfter: 10}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, bob := newFakeSender(), newFakeSender()
+	if err := s.Join(ctx, "alice", "Alice", 1, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Join(ctx, "bob", "Bob", 2, bob); err != nil {
+		t.Fatal(err)
+	}
+	s.SetReady(ctx, "alice", true, 3)
+	s.SetReady(ctx, "bob", true, 4)
+	if moves := s.LegalMoves(ctx, "alice"); len(moves) == 0 {
+		t.Fatal("match did not start")
+	}
+	s.Submit(ctx, game.Action{ID: 5, ActorID: "alice", Payload: []byte("NoOp")}, s.ID, 0, alice)
+	// A synchronous request provides a barrier after the queued action.
+	s.LegalMoves(ctx, "bob")
+
+	cancel()
+	st.Shutdown() // must wait for the SQLite save to finish
+
+	saved, err := db.GetMatch(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("load interrupted match: %v", err)
+	}
+	if saved.TerminationReason != "ABORTED" || saved.IsDraw {
+		t.Fatalf("termination = %q, draw = %t; want ABORTED, false", saved.TerminationReason, saved.IsDraw)
+	}
+	if len(saved.Actions) != 1 || saved.Actions[0].ClientID != "alice" || saved.Actions[0].Outcome != persistence.ActionAccepted {
+		t.Fatalf("unexpected saved actions: %+v", saved.Actions)
+	}
+	if len(saved.Participants) != 2 {
+		t.Fatalf("saved %d participants, want 2", len(saved.Participants))
+	}
+	for _, participant := range saved.Participants {
+		if participant.IsWinner {
+			t.Errorf("aborted match incorrectly assigned winner %q", participant.ClientID)
+		}
+	}
+	if _, err := st.Create("after-shutdown", "stub", &StubGame.StubGame{}, true); !errors.Is(err, ErrSessionClosed) {
+		t.Fatalf("Create after shutdown = %v, want ErrSessionClosed", err)
+	}
 }
