@@ -385,6 +385,12 @@ func (s *Session) handleLeave(l *leaveMsg) {
 	s.stateVersion++
 
 	if len(s.members) == 0 {
+		// An empty session will exit Run without taking its ctx.Done path.
+		// Preserve a match abandoned by its last participant before exiting.
+		if s.current != nil {
+			s.saveTerminalMatch("ABORTED", nil, false)
+			s.current = nil
+		}
 		s.emptied = true
 		if s.onEmpty != nil {
 			s.onEmpty() // the store removes this Session and cancels its context
