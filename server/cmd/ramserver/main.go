@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/server"
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/chess"
 )
 
@@ -31,13 +34,28 @@ func main() {
 		return &chess.Game{}
 	})
 
-	// Cloud Run supplies PORT. Use HTTP/WebSocket mode
+	// Cloud Run supplies PORT. Keep its match records in durable Firestore,
+	// never in the ephemeral Cloud Run container filesystem.
 	if port := os.Getenv("PORT"); port != "" {
+		if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
+			log.Fatal("Cloud Run requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
+		}
+		projectID := os.Getenv("FIRESTORE_PROJECT_ID")
+		if projectID == "" {
+			projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
+		}
+		cloudStore, err := persistence.OpenFirestore(ctx, projectID)
+		if err != nil {
+			log.Fatalf("Failed to initialize Firestore: %v", err)
+		}
+		defer cloudStore.Close()
+
 		addr := ":" + port
+		handler := server.NewWebSocketHandler(ctx, server.DefaultConfig(), games, cloudStore)
 
 		httpServer := &http.Server{
 			Addr:              addr,
-			Handler:           server.NewWebSocketHandler(ctx, server.DefaultConfig(), games),
+			Handler:           handler,
 			ReadHeaderTimeout: 10 * time.Second,
 		}
 
@@ -52,9 +70,14 @@ func main() {
 		<-ctx.Done()
 		log.Println("Shutdown signal received")
 
+		// The HTTP server does not wait for hijacked WebSocket connections.
+		// Finish the session actors (including their terminal match saves)
+		// before closing the Firestore client.
+		handler.Shutdown()
+
 		shutdownCtx, cancel := context.WithTimeout(
 			context.Background(),
-			10*time.Second,
+			5*time.Second,
 		)
 		defer cancel()
 
@@ -71,13 +94,46 @@ func main() {
 		addr = defaultAddr
 	}
 
+	dbPath := os.Getenv("RAMSERVER_DB_PATH")
+	if dbPath == "" {
+		dbPath = "data/ramserver.sqlite"
+	}
+
+	sqliteStore, err := persistence.Open(dbPath)
+	if err != nil {
+		log.Fatalf("Failed to initialize persistence: %v", err)
+	}
+	defer sqliteStore.Close()
+
+	pendingDir := os.Getenv("RAMSERVER_PENDING_DIR")
+	if pendingDir == "" {
+		pendingDir = filepath.Join(filepath.Dir(dbPath), "pending")
+	}
+
+	store := persistence.NewRecoverableStore(sqliteStore, pendingDir)
+
+	recoveryCtx, cancelRecovery := context.WithTimeout(
+		context.Background(),
+		30*time.Second,
+	)
+	if err := store.RecoverPending(recoveryCtx); err != nil {
+		log.Printf("Pending match recovery incomplete: %v", err)
+	}
+	cancelRecovery()
+
+	log.Printf("SQLite database initialized at %s", dbPath)
+
+	// Create a TCP listener
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal("Error creating listener:", err)
 	}
 	defer listener.Close()
 
-	if err := server.Serve(ctx, listener, server.DefaultConfig(), games); err != nil {
+	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
+		games.Register("stub", func() game.Game { return &StubGame.StubGame{} }) // for manual testing with leanclient
+	}
+	if err := server.Serve(ctx, listener, server.DefaultConfig(), games, store); err != nil {
 		log.Fatal(err)
 	}
 }
