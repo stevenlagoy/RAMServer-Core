@@ -14,8 +14,8 @@ COPY server/go.mod server/go.sum ./server/
 RUN cd server && go mod download
 
 # Generated protobuf code is gitignored, so generate it from the schema here
-COPY buf.yaml buf.gen.yaml ./
-COPY proto/ proto/
+COPY ../buf.yaml ../buf.gen.yaml ./
+COPY ../proto/ proto/
 RUN buf generate
 
 # Copy the rest of the server code
