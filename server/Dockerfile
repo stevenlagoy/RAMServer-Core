@@ -21,7 +21,14 @@ RUN buf generate
 # Copy the rest of the server code
 COPY server/ server/
 WORKDIR /src/server
-RUN CGO_ENABLED=0 go build -o /out/ramserver ./cmd/ramserver
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    go build -o /out/ramserver ./cmd/ramserver && chmod 755 /out/ramserver
+
+# Export with --target binary --output type=local,dest=dist
+FROM scratch AS binary
+COPY --from=build /out/ramserver /ramserver
 
 FROM alpine:3.20
 WORKDIR /src/server
