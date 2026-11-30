@@ -89,7 +89,7 @@ func NewSession(id, gameName string, g game.Game, public bool) *Session {
 }
 
 // Returns current lobby owner
-func (s *Session) owner() string {
+func (s *Session) Owner() string {
 	if len(s.order) == 0 {
 		return ""
 	}
@@ -321,7 +321,7 @@ func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 		return
 	}
 
-	if s.owner() != req.clientID {
+	if s.Owner() != req.clientID {
 		req.reply <- transport.NewError(
 			transport.CodeIllegalAction,
 			"only the session owner may generate a join token",
