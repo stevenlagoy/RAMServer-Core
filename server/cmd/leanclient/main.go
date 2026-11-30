@@ -59,6 +59,23 @@ func dialServer(addr string) (net.Conn, error) {
 	return net.Dial("tcp", addr)
 }
 
+func dialServer(addr string) (net.Conn, error) {
+	if strings.HasPrefix(addr, "ws://") || strings.HasPrefix(addr, "wss://") {
+		// Websocket
+		conn, resp, err := websocket.DefaultDialer.Dial(addr, nil)
+		if err != nil {
+			if resp != nil {
+				return nil, fmt.Errorf(
+					"WebSocket handshake failed (%s): %w", resp.Status, err,
+				)
+			}
+			return nil, err
+		}
+		return transport.NewWebSocketNetConn(conn), nil
+	}
+	return net.Dial("tcp", addr)
+}
+
 func writeFrame(w io.Writer, payload []byte) error {
 	if len(payload) > maxFrame {
 		return fmt.Errorf("frame too large: %d bytes (max %d)", len(payload), maxFrame)
