@@ -138,13 +138,13 @@ type joinMsg struct {
 type publicInfoMsg struct {
 	reply chan transport.SessionInfo
 }
+type historyMsg struct {
+	reply chan []transport.MatchResult
+}
 type generateJoinTokenMsg struct {
 	clientID string
 	seq      uint64
 	reply    chan error
-}
-type historyMsg struct {
-	reply chan []transport.MatchResult
 }
 type leaveMsg struct {
 	clientID string
@@ -334,10 +334,15 @@ func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 		req.reply <- ErrNotInSession
 		return
 	}
+
 	if s.Owner() != req.clientID {
-		req.reply <- transport.NewError(transport.CodeIllegalAction, "only the session owner may generate a join token")
+		req.reply <- transport.NewError(
+			transport.CodeIllegalAction,
+			"only the session owner may generate a join token",
+		)
 		return
 	}
+
 	token, err := generateJoinToken(s.ID)
 	if err != nil {
 		req.reply <- err
@@ -361,11 +366,21 @@ func generateJoinToken(sessionID string) (string, error) {
 	hasher.Write(timeBuf)
 	hasher.Write(cryptoBuf)
 	hashBytes := hasher.Sum(nil)
-	runes := []rune{'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'M', 'N', 'P', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', '3', '4', '5', '6', '7', '8', '9'}
+
+	tokenRunes := []rune{
+		'A', 'B', 'C', 'D', 'E', 'F', 'G',
+		'H', 'J', 'K', 'M', 'N', 'P', 'R',
+		'S', 'T', 'U', 'V', 'W', 'X', 'Y',
+		'3', '4', '5', '6', '7', '8', '9',
+	}
+	possibilities := uint64(len(tokenRunes))
+
 	var result strings.Builder
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
+		// Read a unique 4-byte window from the hash for each character position
 		chunk := binary.BigEndian.Uint32(hashBytes[i*4 : (i+1)*4])
-		result.WriteRune(runes[uint64(chunk)%uint64(len(runes))])
+		idx := uint64(chunk) % possibilities
+		result.WriteRune(tokenRunes[idx])
 	}
 	return result.String(), nil
 }
