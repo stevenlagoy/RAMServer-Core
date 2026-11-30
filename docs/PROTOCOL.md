@@ -1,8 +1,8 @@
 # RAMServer Wire Protocol - v1
 
-Protocol Version: 1.2
+Protocol Version: 1.3
 
-Schema file: [`proto/ramserver/v1/ramserver.proto`](../proto/ramserver/v1/ramserver.proto) (package `ramserver.v1`, `proto3` syntax)
+The protocol defines every message exchanged between game clients and the RAMServer core over TCP. It lets clients written in any language connect, authenticate, join a game session, submit moves, and receive state updates and match results. Game-specific moves and state are carried as opaque bytes, so the core stays game-agnostic and only each game's ruleset interprets them.
 
 This document explains every message, field, and enum in the schema, and the order in which messages are exchanged. For how bytes are delimited on the TCP stream, see [Message Framing](framing.md).
 
@@ -238,6 +238,7 @@ A rejected action leaves the session state unchanged and produces no `StateUpdat
 
 - `session_id`, `game_id`, `status`, `players`, `owner_player_id` - as in `StateUpdate`.
 - `joinable` - `true` if a `JoinSessionRequest` for this session would be accepted right now: the match has not started and the game has a role with room.
+- `join_token` - A unique token which can be used to join this session.
 
 **`MatchHistoryRequest`**
 
@@ -248,6 +249,9 @@ A rejected action leaves the session state unchanged and produces no `StateUpdat
 - `session_id` - the session described.
 - `matches` - the `MatchResult` of each match finished in the session, oldest first. Empty until a match ends. The history is kept only while the server runs.
 
+**`GenerateJoinTokenRequest`**
+
+- `session_id` - the session to generate a new join token for.
 
 **`StateUpdate`**
 
@@ -261,6 +265,7 @@ A rejected action leaves the session state unchanged and produces no `StateUpdat
 - `player_order` - the full turn order; empty until the game sets one. Needed for games with more than two players, where "next turn" is not just "the other player."
 - `owner_player_id` - the session's owner: the first member to join who is still present.
 - `annotations` - small game-defined key/value strings about the state, readable without parsing `encoded_view`. Empty while the session is waiting. A game documents its own keys; clients ignore keys they do not know. Unlike `encoded_view`, annotations are optional for a game to provide.
+- `session_join_token` - a shareable join token which acts like the Session ID for the purposes of joining a session
 
 **`SessionPlayer`**
 
