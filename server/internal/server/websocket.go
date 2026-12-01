@@ -16,6 +16,7 @@ func NewWebSocketHandler(config ServerConfig, games *game.Registry) http.Handler
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
+		CheckOrigin:     func(*http.Request) bool { return true },
 	}
 	mux := http.NewServeMux()
 
