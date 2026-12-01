@@ -4,6 +4,18 @@ export type ServerAddress =
     | { kind: "websocket"; url: string }
     | { kind: "tcp"; host: string; port: number };
 
+export function describeConnectionFailure(address: ServerAddress): string {
+    const url = address.kind === "tcp"
+        ? `ws://${address.host}:${address.port}/connect`
+        : address.url;
+
+    if (address.kind === "tcp") {
+        return `The WebSocket connection to ${url} failed before the protocol handshake. Start the local server with PORT=${address.port} to enable its WebSocket mode; without PORT it listens for raw TCP, which browsers cannot use.`;
+    }
+
+    return `The WebSocket connection to ${url} failed before the protocol handshake. Verify the deployed server serves the RAMServer WebSocket protocol and allows this page's browser origin.`;
+}
+
 export function parseServerAddress(text: string, defaultPort = 8080): ServerAddress {
     const value = text.trim();
     if (!value) {

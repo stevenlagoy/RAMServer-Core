@@ -1,0 +1,125 @@
+@mixin page-shell {
+    min-height: 100vh;
+    box-sizing: border-box;
+    padding: clamp(20px, 4vw, 56px);
+    color: #23332d;
+    background-color: #b7d4c6;
+    background-position: center;
+    background-size: cover;
+    font-family: Georgia, "Times New Roman", serif;
+}
+
+@mixin eyebrow {
+    margin: 0 0 7px;
+    color: #F0F0F0;
+    font: 700 11px/1.3 Georgia, "Times New Roman", serif;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+@mixin title {
+    margin: 0;
+    color: #F0F0F0;
+    font: 400 42px/.98 JqkasWild, Georgia, serif;
+}
+
+@mixin panel {
+    border: 1px solid rgba(91, 112, 82, .48);
+    border-radius: 5px;
+    background: rgba(249, 244, 221, .94);
+    box-shadow: 5px 6px 0 rgba(50, 76, 63, .14);
+}
+
+@mixin button-base {
+    min-height: 42px;
+    border: 1px solid #425f4b;
+    border-radius: 4px;
+    font: 700 14px Georgia, "Times New Roman", serif;
+    cursor: pointer;
+    transition: background-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+
+@mixin primary-button {
+    @include button-base;
+    padding: 0 20px;
+    color: #fff8df;
+    background: #52765d;
+    box-shadow: 0 3px 0 #334f3c;
+
+    &:hover:not(:disabled) {
+        background: #3e654d;
+        transform: translateY(-1px);
+    }
+
+    &:active:not(:disabled) {
+        box-shadow: none;
+        transform: translateY(2px);
+    }
+
+    &:disabled {
+        border-color: #a4aa9d;
+        color: #737b70;
+        background: #d3d4c7;
+        box-shadow: none;
+        cursor: not-allowed;
+    }
+}
+
+@mixin secondary-button {
+    @include button-base;
+    padding: 0 16px;
+    border-color: #a1a78f;
+    color: #415343;
+    background: #f7f0d7;
+
+    &:hover:not(:disabled) {
+        background: #e9e1c4;
+    }
+
+    &:disabled {
+        opacity: .6;
+        cursor: not-allowed;
+    }
+}
+
+@mixin small-button {
+    @include button-base;
+    min-height: 36px;
+    padding: 0 14px;
+    color: #fff8df;
+    background: #52765d;
+    font-size: 13px;
+
+    &:hover {
+        background: #3e654d;
+        transform: translateY(-1px);
+    }
+}
+
+@mixin text-button {
+    padding: 7px 0;
+    border: 0;
+    color: #466950;
+    background: transparent;
+    font: 700 13px Georgia, "Times New Roman", serif;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+@mixin error-message {
+    color: #9a4438;
+    font-size: 13px;
+}
+
+@mixin field {
+    min-width: 0;
+    height: 42px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid #aeb9a3;
+    border-radius: 3px;
+    color: #293a31;
+    background: #fffdf4;
+    font: 15px Georgia, "Times New Roman", serif;
+}

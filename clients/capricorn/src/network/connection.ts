@@ -20,7 +20,7 @@ import {
     encodeClientMessage,
     errorCodeName,
 } from "../protocol/codec";
-import { parseServerAddress, WebSocketTransport, type ServerAddress } from "./transport";
+import { describeConnectionFailure, parseServerAddress, WebSocketTransport, type ServerAddress } from "./transport";
 
 export const protocolVersion = "1.2";
 export const goFishGameId = "gofish";
@@ -83,6 +83,14 @@ export type NetworkEvent =
 
 type Listener = (event: NetworkEvent) => void;
 
+function getTabStorage(): Storage | undefined {
+    try {
+        return typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+    } catch {
+        return undefined;
+    }
+}
+
 export class NetworkClient {
     private transport: WebSocketTransport | null = null;
     private listeners = new Set<Listener>();
@@ -128,9 +136,10 @@ export class NetworkClient {
     connect(addressText: string | ServerAddress, displayName: string): void {
         this.close();
         this.displayName = displayName;
-        if (!this.playerId && !this.reconnectToken && typeof localStorage !== "undefined") {
-            this.playerId = localStorage.getItem("ramserver.playerId") ?? "";
-            this.reconnectToken = localStorage.getItem("ramserver.reconnectToken") ?? "";
+        const tabStorage = getTabStorage();
+        if (!this.playerId && !this.reconnectToken && tabStorage) {
+            this.playerId = tabStorage.getItem("ramserver.playerId") ?? "";
+            this.reconnectToken = tabStorage.getItem("ramserver.reconnectToken") ?? "";
         }
         this.reportedClose = false;
         this.sequence = 0;
@@ -159,12 +168,14 @@ export class NetworkClient {
             onClose: () => {
                 if (!this.reportedClose) {
                     this.reportedClose = true;
-                    this.emit({ type: "disconnected", reason: "The server closed the connection" });
+                    this.emit({ type: "disconnected", reason: describeConnectionFailure(address) });
                 }
             },
-            onError: (event) => {
-                const message = event instanceof ErrorEvent ? event.message : "WebSocket connection error";
-                this.emit({ type: "disconnected", reason: message });
+            onError: () => {
+                if (!this.reportedClose) {
+                    this.reportedClose = true;
+                    this.emit({ type: "disconnected", reason: describeConnectionFailure(address) });
+                }
             },
         });
     }
@@ -219,10 +230,9 @@ export class NetworkClient {
                     reconnectToken: message.payload.value.reconnectToken,
                     sessionId: message.payload.value.sessionId,
                 });
-                if (typeof localStorage !== "undefined") {
-                    localStorage.setItem("ramserver.playerId", message.payload.value.playerId);
-                    localStorage.setItem("ramserver.reconnectToken", message.payload.value.reconnectToken);
-                }
+                const tabStorage = getTabStorage();
+                tabStorage?.setItem("ramserver.playerId", message.payload.value.playerId);
+                tabStorage?.setItem("ramserver.reconnectToken", message.payload.value.reconnectToken);
                 break;
             case "stateUpdate": {
                 const state = message.payload.value;
