@@ -1,0 +1,84 @@
+@use "../../styles/game-ui" as ui;
+
+.panel {
+    @include ui.panel;
+    min-height: 340px;
+    padding: clamp(20px, 3vw, 34px);
+}
+
+.heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.eyebrow {
+    @include ui.eyebrow;
+}
+
+.heading h2 {
+    margin: 0;
+    color: #364d3d;
+    font: 400 30px/1.1 JqkasWild, Georgia, serif;
+}
+
+.refreshButton {
+    width: 40px;
+    height: 40px;
+    border: 1px solid #425f4b;
+    border-radius: 4px;
+    color: #fff8df;
+    background: #52765d;
+    font-size: 23px;
+    cursor: pointer;
+}
+
+.list {
+    min-height: 145px;
+    margin: 20px 0 12px;
+}
+
+.session {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 0;
+    border-bottom: 1px dashed #c3c6ae;
+}
+
+.session > div {
+    display: grid;
+    gap: 5px;
+}
+
+.session strong {
+    color: #35483a;
+    font-size: 15px;
+}
+
+.session span {
+    color: #788273;
+    font-size: 12px;
+}
+
+.joinButton {
+    @include ui.small-button;
+}
+
+.emptyState {
+    color: #718071;
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.quickJoin {
+    @include ui.text-button;
+}
+
+@media (max-width: 760px) {
+    .panel {
+        min-height: 0;
+    }
+}

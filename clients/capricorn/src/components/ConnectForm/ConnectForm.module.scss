@@ -1,0 +1,57 @@
+@use "../../styles/game-ui" as ui;
+
+.form {
+    display: grid;
+    gap: 9px;
+}
+
+.form label {
+    margin-top: 8px;
+    color: #405447;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.form input {
+    @include ui.field;
+}
+
+.presets {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid #c5c6b0;
+    border-radius: 4px;
+    background: #e9e5d0;
+}
+
+.preset,
+.activePreset {
+    min-height: 34px;
+    flex: 1;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: #536453;
+    background: transparent;
+    font: 700 12px Georgia, "Times New Roman", serif;
+    cursor: pointer;
+}
+
+.activePreset {
+    border-color: #70836a;
+    color: #fff8df;
+    background: #52765d;
+}
+
+.addressHint {
+    margin: -3px 0 0;
+    color: #718071;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.form > button[type="submit"] {
+    @include ui.primary-button;
+    margin-top: 14px;
+}

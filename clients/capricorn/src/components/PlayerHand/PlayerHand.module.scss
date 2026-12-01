@@ -1,0 +1,87 @@
+@use "../../styles/game-ui" as ui;
+
+.hand {
+    z-index: 1;
+    display: flex;
+    width: min(100%, 900px);
+    min-height: 136px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 16px;
+    box-sizing: border-box;
+    margin: -2px auto -18px;
+    padding: 18px 28px;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+}
+
+.identity {
+    display: grid;
+    min-width: 110px;
+    gap: 5px;
+    color: #f6edce;
+    text-shadow: 0 1px 3px #4e402d;
+}
+
+.identity strong {
+    font-size: 14px;
+}
+
+.identity span {
+    font-size: 10px;
+}
+
+.cards {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    overflow-x: auto;
+}
+
+.message {
+    max-width: 300px;
+    color: #fff5d5;
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+    text-shadow: 0 1px 3px #4e402d;
+}
+
+.sendButton {
+    @include ui.primary-button;
+}
+
+@media (max-width: 760px) {
+    .hand {
+        min-height: 125px;
+        gap: 6px;
+        padding: 15px 20px;
+    }
+
+    .identity {
+        min-width: 76px;
+    }
+
+    .identity strong {
+        max-width: 78px;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+    }
+
+    .cards {
+        justify-content: flex-start;
+    }
+
+    .message {
+        font-size: 10px;
+    }
+
+    .sendButton {
+        padding: 0 10px;
+        font-size: 12px;
+    }
+}

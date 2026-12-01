@@ -1,0 +1,13 @@
+.page {
+    display: flex;
+    min-height: 100vh;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 14px clamp(12px, 3vw, 42px) 18px;
+    overflow: hidden;
+    color: #304337;
+    background-color: #a8c9bc;
+    background-position: center;
+    background-size: cover;
+    font-family: Georgia, "Times New Roman", serif;
+}

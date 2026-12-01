@@ -1,0 +1,44 @@
+.playingCard {
+	display: block;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+}
+
+.playingCard img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 3px;
+}
+
+.selectable {
+	flex: 0 0 58px;
+	border: 2px solid rgba(255, 246, 214, .55);
+	color: #fff5d5;
+	cursor: pointer;
+	transition: transform .16s ease, border-color .16s ease;
+}
+
+.selectable img {
+	height: 75px;
+	object-fit: cover;
+}
+
+.selected,
+.selectable:hover {
+	border-color: #f0bf61;
+	transform: translateY(-7px);
+}
+
+@media (max-width: 760px) {
+	.selectable {
+		flex-basis: 43px;
+	}
+
+	.selectable img {
+		height: 57px;
+	}
+}

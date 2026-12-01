@@ -1,0 +1,55 @@
+@use "../../styles/game-ui" as ui;
+
+.backdrop {
+    position: fixed;
+    z-index: 10;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(31, 52, 43, .56);
+}
+
+.dialog {
+    position: relative;
+    width: min(460px, 100%);
+    box-sizing: border-box;
+    padding: 34px;
+    border: 2px solid #718a69;
+    border-radius: 5px;
+    color: #36493b;
+    background: #f7f0d7;
+    box-shadow: 7px 8px 0 rgba(26, 47, 37, .25);
+}
+
+.eyebrow {
+    @include ui.eyebrow;
+}
+
+.dialog h2 {
+    margin: 0;
+    color: #425f49;
+    font: 400 32px/1.1 JqkasWild, Georgia, serif;
+}
+
+.dialog ol {
+    display: grid;
+    gap: 11px;
+    padding-left: 22px;
+    color: #647568;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.close {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    color: #50694f;
+    background: transparent;
+    font-size: 27px;
+    cursor: pointer;
+}

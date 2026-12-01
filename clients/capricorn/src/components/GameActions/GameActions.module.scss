@@ -1,0 +1,131 @@
+@use "../../styles/game-ui" as ui;
+
+.header {
+    z-index: 2;
+    display: flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.turnFlag {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    border: 1px solid rgba(69, 97, 73, .55);
+    border-radius: 4px;
+    color: #334d3c;
+    background: rgba(250, 244, 218, .92);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.turnDot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #d17a39;
+    box-shadow: 0 0 0 3px rgba(209, 122, 57, .18);
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.tableId {
+    padding: 0 8px;
+    color: #425c49;
+    font-size: 12px;
+}
+
+.primaryButton {
+    @include ui.primary-button;
+}
+
+.secondaryButton {
+    @include ui.secondary-button;
+}
+
+.actions {
+    z-index: 2;
+    display: flex;
+    min-height: 58px;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 0;
+}
+
+.actionField {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #f9f0d6;
+    font-size: 13px;
+    font-weight: 700;
+    text-shadow: 0 1px 3px #30473a;
+}
+
+.actionField select {
+    @include ui.field;
+    height: 38px;
+}
+
+.error {
+    @include ui.error-message;
+}
+
+@media (max-width: 760px) {
+    .header {
+        align-items: flex-start;
+    }
+
+    .toolbar {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 5px;
+    }
+
+    .tableId {
+        display: none;
+    }
+
+    .toolbar button {
+        min-height: 32px;
+        padding: 0 9px;
+        font-size: 12px;
+    }
+
+    .actions {
+        min-height: 84px;
+        gap: 7px;
+    }
+
+    .actionField {
+        gap: 4px;
+        font-size: 11px;
+    }
+
+    .actionField select {
+        max-width: 100px;
+        padding: 0 7px;
+        font-size: 12px;
+    }
+
+    .actions button {
+        min-height: 37px;
+        padding: 0 10px;
+        font-size: 12px;
+    }
+
+    .turnFlag {
+        max-width: 135px;
+        padding: 8px;
+        font-size: 12px;
+    }
+}

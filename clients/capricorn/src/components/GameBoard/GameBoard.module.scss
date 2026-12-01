@@ -1,0 +1,88 @@
+.board {
+    position: relative;
+    display: flex;
+    min-height: 430px;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    isolation: isolate;
+}
+
+.dock {
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: 50%;
+    width: min(90%, 1240px);
+    height: min(88%, 660px);
+    object-fit: fill;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 10px 7px rgba(31, 57, 48, .24));
+}
+
+.pool {
+    position: absolute;
+    top: 47%;
+    left: 50%;
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    transform: translate(-50%, -50%);
+}
+
+.poolLabel,
+.poolNote {
+    color: #f4edcf;
+    font-size: 11px;
+    text-shadow: 0 1px 3px #253e34;
+}
+
+.poolLabel {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.poolStack {
+    position: relative;
+    width: 55px;
+    height: 43px;
+}
+
+.poolStack span {
+    position: absolute;
+    width: 29px;
+    height: 41px;
+    border: 2px solid #eee4c6;
+    border-radius: 4px;
+    background: repeating-linear-gradient(45deg, #6f9576, #6f9576 4px, #52775d 4px, #52775d 7px);
+    box-shadow: 1px 2px 3px rgba(24, 45, 37, .3);
+}
+
+.poolStack span:nth-child(1) { left: 0; transform: rotate(-12deg); }
+.poolStack span:nth-child(2) { top: -3px; left: 12px; transform: rotate(4deg); }
+.poolStack span:nth-child(3) { top: 2px; left: 24px; transform: rotate(15deg); }
+
+.dialogue {
+    position: absolute;
+    z-index: 1;
+    top: 4%;
+    left: 50%;
+    width: min(360px, 45vw);
+    transform: translateX(-50%);
+}
+
+@media (max-width: 760px) {
+    .board {
+        min-height: 400px;
+    }
+
+    .dock {
+        width: 112%;
+        height: 74%;
+    }
+
+    .pool {
+        top: 46%;
+    }
+}
