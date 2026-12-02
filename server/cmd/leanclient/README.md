@@ -23,8 +23,8 @@ Example:
 
 ```text
 Connected to 127.0.0.1:9000
-[2026-10-11 00:32:22] -> CONNECT   sequence:1 connect_request:{protocol_version:"1.2" client_name:"leanclient"}
-[2026-10-11 00:32:22] <- CONNECTED in_reply_to:1 connect_response:{connection_id:"127.0.0.1:34686" server_protocol_version:"1.2"}
+[2026-10-11 00:32:22] -> CONNECT   sequence:1 connect_request:{protocol_version:"1.3" client_name:"leanclient"}
+[2026-10-11 00:32:22] <- CONNECTED in_reply_to:1 connect_response:{connection_id:"127.0.0.1:34686" server_protocol_version:"1.3"}
 [2026-10-11 00:32:22] -> AUTH      sequence:2 auth_request:{display_name:"Alice"}
 [2026-10-11 00:32:22] <- AUTHED    in_reply_to:2 auth_response:{player_id:"69e0ff70..." reconnect_token:"8b5d0494..."}
 Type a command, or help for the list. Exit with Ctrl+C or EOF.
@@ -92,7 +92,7 @@ go run ./cmd/leanclient -version 2.0
 -send string
       run one command after the handshake, print one response, then exit
 -version string
-      protocol version sent in ConnectRequest (default "1.2")
+      protocol version sent in ConnectRequest (default "1.3")
 ```
 
 Go's standard `-h` / `--help` output is also available:
