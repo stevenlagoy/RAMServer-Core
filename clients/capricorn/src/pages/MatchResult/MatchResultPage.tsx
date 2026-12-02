@@ -17,7 +17,6 @@ export default function MatchResultPage({ result, snapshot, onReturn }: Props) {
     return (
         <div className={styles.overlay} role="presentation">
             <section className={styles.result} role="dialog" aria-modal="true" aria-labelledby="result-title">
-                <p className={styles.eyebrow}>Last catch</p>
                 <h1 id="result-title">Match complete</h1>
                 <h2>{result.draw ? "It's a draw" : winners.length ? `${winners.join(" & ")} win${winners.length === 1 ? "s" : ""}!` : "The match is over"}</h2>
                 <p className={styles.summary}>

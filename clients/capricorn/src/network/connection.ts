@@ -51,6 +51,7 @@ export class Snapshot {
         public readonly activePlayerId = "",
         public readonly playerOrder: string[] = [],
         public readonly annotations: Record<string, string> = {},
+        public readonly sessionJoinToken = "",
         public readonly inReplyTo = 0,
     ) {}
 
@@ -255,6 +256,7 @@ export class NetworkClient {
                         state.activePlayerId,
                         state.playerOrder,
                         state.annotations,
+                        state.sessionJoinToken,
                         inReplyTo,
                     ),
                 });

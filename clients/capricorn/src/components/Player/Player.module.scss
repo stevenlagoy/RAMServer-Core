@@ -1,3 +1,5 @@
+@use "../../styles/colors" as colors;
+
 .player {
     position: relative;
     display: grid;
@@ -9,38 +11,47 @@
 }
 
 .seat {
-    width: 150px;
-    padding: 5px;
     position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 136px;
+    padding: 5px;
     border-radius: 5px;
-    background: rgba(241, 235, 205, .2);
+    background: rgba(colors.$paper-light, .24);
     cursor: pointer;
-    transition: transform .18s ease, border-color .18s ease;
+    transform:
+        translate(-50%, -50%)
+        rotate(var(--seat-angle, 180deg))
+        translateY(calc(-1 * var(--seat-radius, min(34vw, 38svh, 410px))))
+        rotate(calc(-1 * var(--seat-angle, 180deg)));
+    transition: border-color .18s ease, background-color .18s ease, scale .18s ease;
 }
 
-.seat:hover,
-.seat0 { top: 5%; left: 50%; transform: translateX(-50%); }
-.seat1 { top: 34%; right: 3%; }
-.seat2 { top: 34%; left: 3%; }
-.seat3 { top: 8%; right: 12%; }
+.seat:disabled {
+    cursor: default;
+}
+
+.seat:not(:disabled):hover {
+    scale: 1.035;
+}
+
 .selected {
-    border-color: #d28a43;
-    transform: translateY(-3px);
+    border-color: colors.$card-red;
 }
 
 .active {
-    border-color: rgba(241, 185, 87, .8);
-    background: rgba(244, 204, 124, .18);
+    border-color: colors.$card-red;
+    background: rgba(colors.$paper-light, .42);
 }
 
 .name {
     overflow: hidden;
     max-width: 140px;
-    color: #f8f2d9;
+    color: colors.$paper-light;
     font-size: 14px;
     font-weight: 700;
     text-overflow: ellipsis;
-    text-shadow: 0 1px 4px #203c32;
+    text-shadow: 0 1px 4px colors.$card-black;
     white-space: nowrap;
 }
 
@@ -51,9 +62,9 @@
 }
 
 .role {
-    color: #f5edcf;
+    color: colors.$paper-light;
     font-size: 10px;
-    text-shadow: 0 1px 3px #203c32;
+    text-shadow: 0 1px 3px colors.$card-black;
 }
 
 .bucket {
@@ -74,7 +85,7 @@
     top: 12px;
     left: 0;
     width: 100%;
-    color: #493d2d;
+    color: colors.$card-black;
     font-size: 12px;
     text-align: center;
 }
@@ -87,7 +98,7 @@
     gap: 12px;
     padding: 8px 0;
     border: 0;
-    border-bottom: 1px dashed #c3c6ae;
+    border-bottom: 1px dashed colors.$paper-shadow;
     border-radius: 0;
     background: transparent;
 }
@@ -105,7 +116,7 @@
 .roster .notReady {
     grid-column: 2;
     max-width: none;
-    color: #35483a;
+    color: colors.$card-black;
     text-shadow: none;
     white-space: normal;
 }
@@ -117,7 +128,7 @@
 
 .roster .role {
     align-self: start;
-    color: #788273;
+    color: colors.$ink-muted;
     font-size: 12px;
 }
 
@@ -125,13 +136,13 @@
 .notReady {
     grid-column: 3;
     grid-row: 1 / span 3;
-    color: #487457;
+    color: colors.$card-black;
     font-size: 12px;
     font-weight: 700;
 }
 
 .notReady {
-    color: #9a7550;
+    color: colors.$card-red;
 }
 
 .disconnected {
@@ -140,7 +151,8 @@
 
 @media (max-width: 760px) {
     .seat {
-        width: 100px;
+        width: 94px;
+        --seat-radius: min(34vw, 30svh, 210px);
     }
 
     .seat .avatar {
@@ -153,18 +165,11 @@
         font-size: 12px;
     }
 }
-    .seat0:hover,
-    .seat0.selected { transform: translate(-50%, -3px); }
 
 @media (max-width: 430px) {
     .roster {
         gap: 9px;
     }
-
-
-        .seat1 { top: 30%; right: -2%; }
-        .seat2 { top: 30%; left: -2%; }
-        .seat3 { top: 4%; right: 0; }
     .roster .avatar {
         width: 42px;
         height: 46px;

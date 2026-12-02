@@ -1,0 +1,66 @@
+@use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
+
+.backdrop {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: colors.$paint-scrim;
+}
+
+.dialog {
+    @include ui.panel;
+    position: relative;
+    display: grid;
+    width: min(360px, 100%);
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 30px;
+    color: colors.$card-black;
+}
+
+.dialog h2 {
+    margin: 0 34px 4px 0;
+    color: colors.$card-black;
+    font: 400 28px/1.1 JqkasWild, Georgia, serif;
+}
+
+.dialog label {
+    color: colors.$ink-muted;
+    font-size: 13px;
+}
+
+.dialog select {
+    @include ui.field;
+}
+
+.buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.cancel {
+    @include ui.secondary-button;
+}
+
+.confirm {
+    @include ui.primary-button;
+}
+
+.close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    color: colors.$card-black;
+    background: transparent;
+    font-size: 24px;
+    cursor: pointer;
+}

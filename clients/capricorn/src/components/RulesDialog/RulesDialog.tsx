@@ -18,7 +18,6 @@ export default function RulesDialog({ open, onClose }: Props) {
                 onClick={(event) => event.stopPropagation()}
             >
                 <button className={styles.close} aria-label="Close rules" onClick={onClose}>×</button>
-                <p className={styles.eyebrow}>A quick refresher</p>
                 <h2 id="rules-title">How to play</h2>
                 <ol>
                     <li>Ask another player for a rank you hold.</li>

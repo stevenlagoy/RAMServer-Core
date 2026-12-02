@@ -1,40 +1,55 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .panel {
     @include ui.panel;
+    position: relative;
+    overflow: hidden;
     min-height: 340px;
     padding: clamp(20px, 3vw, 34px);
 }
 
+.panel::after {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    width: 112px;
+    height: 112px;
+    background: url("@assets/net.png") center / contain no-repeat;
+    content: "";
+    opacity: .14;
+    pointer-events: none;
+}
+
 .heading {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 20px;
 }
 
-.eyebrow {
-    @include ui.eyebrow;
-}
-
 .heading h2 {
     margin: 0;
-    color: #364d3d;
+    color: colors.$card-black;
     font: 400 30px/1.1 JqkasWild, Georgia, serif;
 }
 
 .refreshButton {
     width: 40px;
     height: 40px;
-    border: 1px solid #425f4b;
+    border: 1px solid colors.$card-black;
     border-radius: 4px;
-    color: #fff8df;
-    background: #52765d;
+    color: colors.$paper-light;
+    background: colors.$card-black;
     font-size: 23px;
     cursor: pointer;
 }
 
 .list {
+    position: relative;
+    z-index: 1;
     min-height: 145px;
     margin: 20px 0 12px;
 }
@@ -45,7 +60,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 12px 0;
-    border-bottom: 1px dashed #c3c6ae;
+    border-bottom: 1px dashed colors.$paper-shadow;
 }
 
 .session > div {
@@ -54,12 +69,12 @@
 }
 
 .session strong {
-    color: #35483a;
+    color: colors.$card-black;
     font-size: 15px;
 }
 
 .session span {
-    color: #788273;
+    color: colors.$ink-muted;
     font-size: 12px;
 }
 
@@ -68,17 +83,25 @@
 }
 
 .emptyState {
-    color: #718071;
+    color: colors.$ink-muted;
     font-size: 14px;
     line-height: 1.55;
 }
 
 .quickJoin {
     @include ui.text-button;
+    position: relative;
+    z-index: 1;
 }
 
 @media (max-width: 760px) {
     .panel {
         min-height: 0;
+        padding: 14px 18px;
+    }
+
+    .list {
+        min-height: 0;
+        margin: 8px 0;
     }
 }

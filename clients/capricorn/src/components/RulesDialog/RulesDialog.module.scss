@@ -1,4 +1,5 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .backdrop {
     position: fixed;
@@ -7,28 +8,20 @@
     display: grid;
     place-items: center;
     padding: 20px;
-    background: rgba(31, 52, 43, .56);
+    background: colors.$paint-scrim;
 }
 
 .dialog {
+    @include ui.panel;
     position: relative;
     width: min(460px, 100%);
     box-sizing: border-box;
-    padding: 34px;
-    border: 2px solid #718a69;
-    border-radius: 5px;
-    color: #36493b;
-    background: #f7f0d7;
-    box-shadow: 7px 8px 0 rgba(26, 47, 37, .25);
-}
-
-.eyebrow {
-    @include ui.eyebrow;
+    color: colors.$card-black;
 }
 
 .dialog h2 {
     margin: 0;
-    color: #425f49;
+    color: colors.$card-black;
     font: 400 32px/1.1 JqkasWild, Georgia, serif;
 }
 
@@ -36,19 +29,19 @@
     display: grid;
     gap: 11px;
     padding-left: 22px;
-    color: #647568;
+    color: colors.$ink-muted;
     font-size: 14px;
     line-height: 1.45;
 }
 
 .close {
     position: absolute;
-    top: 8px;
-    right: 12px;
+    top: 40px;
+    right: 40px;
     width: 34px;
     height: 34px;
     border: 0;
-    color: #50694f;
+    color: colors.$card-black;
     background: transparent;
     font-size: 27px;
     cursor: pointer;

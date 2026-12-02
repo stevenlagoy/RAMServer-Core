@@ -1,4 +1,14 @@
+@use "../../styles/colors" as colors;
+
 .textBox {
-    border-image: url("../../assets/splotch.png") 0 33 0 24 fill / 0px 33px 0px 24px;
-    padding: 0px 33px 0px 24px;
+    border: 20px solid transparent;
+    border-image: url("../../assets/splotch.png") 0 fill / 20px / 0 stretch;
+    padding: 2px 30px;
+    text-align: center;
+    color: colors.$card-black;
+}
+
+.textBox p {
+    margin: 0;
+    color: inherit;
 }

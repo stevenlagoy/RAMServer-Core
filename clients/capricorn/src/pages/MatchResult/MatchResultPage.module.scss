@@ -1,4 +1,5 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .overlay {
     position: fixed;
@@ -6,49 +7,49 @@
     inset: 0;
     display: grid;
     place-items: center;
-    overflow-y: auto;
+    overflow: hidden;
     padding: 20px;
-    background: rgba(31, 52, 43, .56);
+    background: colors.$paint-scrim;
 }
 
 .result {
     @include ui.panel;
     width: min(620px, 100%);
+    max-height: calc(100svh - 40px);
+    overflow: hidden;
+    max-height: calc(100svh - 36px);
+    overflow: hidden;
     box-sizing: border-box;
     padding: clamp(24px, 5vw, 48px);
 }
 
-.eyebrow {
-    @include ui.eyebrow;
-}
-
 .result h1 {
     margin: 8px 0;
-    color: #354f40;
+    color: colors.$card-black;
     font: 400 clamp(38px, 6vw, 58px)/.98 JqkasWild, Georgia, serif;
 }
 
 .result h2 {
     margin: 20px 0 8px;
-    color: #42644c;
+    color: colors.$card-red;
     font: 400 28px/1.1 JqkasWild, Georgia, serif;
 }
 
 .summary {
-    color: #718071;
+    color: colors.$ink-muted;
     font-size: 14px;
     line-height: 1.55;
 }
 
 .roster {
     margin: 22px 0;
-    border-top: 1px solid #c8c8b3;
+    border-top: 1px solid colors.$paper-shadow;
 }
 
 .note {
     padding-left: 12px;
-    border-left: 3px solid #d0934e;
-    color: #718071;
+    border-left: 3px solid colors.$card-red;
+    color: colors.$ink-muted;
     font-size: 13px;
     line-height: 1.5;
 }

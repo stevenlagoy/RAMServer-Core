@@ -1,23 +1,35 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .header {
-    z-index: 2;
+    position: absolute;
+    z-index: 5;
+    top: 14px;
+    right: 18px;
+    left: 18px;
     display: flex;
-    min-height: 48px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
+}
+
+.headerDetails,
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
 .turnFlag {
     display: flex;
+    min-height: 40px;
     align-items: center;
     gap: 9px;
-    padding: 9px 14px;
-    border: 1px solid rgba(69, 97, 73, .55);
-    border-radius: 4px;
-    color: #334d3c;
-    background: rgba(250, 244, 218, .92);
+    box-sizing: border-box;
+    padding: 8px 13px;
+    border: 2px solid colors.$card-black;
+    color: colors.$paper-light;
+    background: colors.$card-black;
     font-size: 14px;
     font-weight: 700;
 }
@@ -26,20 +38,34 @@
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #d17a39;
-    box-shadow: 0 0 0 3px rgba(209, 122, 57, .18);
+    background: colors.$card-red;
+    box-shadow: 0 0 0 3px rgba(colors.$card-red, .25);
+}
+
+.joinToken {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    border: 2px solid colors.$card-red;
+    color: colors.$paper-light;
+    background: colors.$card-red;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.joinToken strong {
+    max-width: min(30vw, 260px);
+    overflow: hidden;
+    font-family: Georgia, "Times New Roman", serif;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.tableId {
-    padding: 0 8px;
-    color: #425c49;
-    font-size: 12px;
+    justify-content: flex-end;
 }
 
 .primaryButton {
@@ -51,38 +77,40 @@
 }
 
 .actions {
-    z-index: 2;
+    position: absolute;
+    z-index: 4;
+    bottom: 150px;
+    left: 50%;
     display: flex;
-    min-height: 58px;
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
     gap: 10px;
-    padding: 6px 0;
-}
-
-.actionField {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: #f9f0d6;
-    font-size: 13px;
-    font-weight: 700;
-    text-shadow: 0 1px 3px #30473a;
-}
-
-.actionField select {
-    @include ui.field;
-    height: 38px;
+    width: min(92vw, 900px);
+    transform: translateX(-50%);
 }
 
 .error {
     @include ui.error-message;
+    position: absolute;
+    z-index: 6;
+    top: 62px;
+    left: 18px;
+    padding: 6px 10px;
+    background: colors.$paper-light;
 }
 
 @media (max-width: 760px) {
     .header {
+        right: 10px;
+        left: 10px;
+        gap: 6px;
+    }
+
+    .headerDetails {
         align-items: flex-start;
+        flex-direction: column;
+        gap: 5px;
     }
 
     .toolbar {
@@ -91,41 +119,29 @@
         gap: 5px;
     }
 
-    .tableId {
-        display: none;
-    }
-
-    .toolbar button {
-        min-height: 32px;
-        padding: 0 9px;
-        font-size: 12px;
-    }
-
-    .actions {
-        min-height: 84px;
-        gap: 7px;
-    }
-
-    .actionField {
-        gap: 4px;
+    .turnFlag,
+    .joinToken {
+        min-height: 34px;
+        padding: 5px 8px;
         font-size: 11px;
     }
 
-    .actionField select {
-        max-width: 100px;
-        padding: 0 7px;
-        font-size: 12px;
+    .joinToken strong { max-width: 34vw; }
+
+    .toolbar button {
+        min-height: 34px;
+        padding: 0 8px;
+        font-size: 11px;
+    }
+
+    .actions {
+        bottom: 128px;
+        gap: 7px;
     }
 
     .actions button {
         min-height: 37px;
         padding: 0 10px;
-        font-size: 12px;
-    }
-
-    .turnFlag {
-        max-width: 135px;
-        padding: 8px;
         font-size: 12px;
     }
 }

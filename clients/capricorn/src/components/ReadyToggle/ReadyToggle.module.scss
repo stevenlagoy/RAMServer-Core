@@ -1,4 +1,5 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .actions {
     display: flex;
@@ -11,7 +12,7 @@
 .actions p {
     max-width: 380px;
     margin: 0;
-    color: #718071;
+    color: colors.$ink-muted;
     font-size: 14px;
     line-height: 1.55;
 }

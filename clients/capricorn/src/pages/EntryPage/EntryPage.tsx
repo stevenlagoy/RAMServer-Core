@@ -1,5 +1,5 @@
 import background from "@assets/background.png";
-import gopher from "@assets/gopher.png";
+import capricorn from "@assets/capricorn.png";
 import ConnectForm from "../../components/ConnectForm";
 import styles from "./EntryPage.module.scss";
 
@@ -13,7 +13,8 @@ export default function EntryPage({ connecting, error, onConnect }: Props) {
     return (
         <main className={styles.page} style={{ backgroundImage: `url(${background})` }}>
             <section className={styles.entry}>
-                <h1>Go Fish</h1>
+                <img className={styles.emblem} src={capricorn} alt="" />
+                <h1>Capricorn: Go Fish</h1>
                 <p className={styles.intro}>Play Go Fish on RAMServer</p>
                 <ConnectForm connecting={connecting} onConnect={onConnect} />
                 {error && <p className={styles.error} role="alert">{error}</p>}

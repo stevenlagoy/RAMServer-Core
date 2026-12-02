@@ -1,7 +1,10 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .page {
     @include ui.page-shell;
+    display: flex;
+    flex-direction: column;
 }
 
 .header,
@@ -15,11 +18,8 @@
 }
 
 .header {
-    margin-bottom: 34px;
-}
-
-.eyebrow {
-    @include ui.eyebrow;
+    flex: 0 0 auto;
+    margin-bottom: clamp(8px, 2vh, 18px);
 }
 
 .header h1 {
@@ -29,20 +29,22 @@
 .online,
 .offline {
     padding: 8px 12px;
-    border: 1px solid #a7b49b;
+    border: 1px solid colors.$card-black;
     border-radius: 3px;
-    color: #47634d;
-    background: rgba(250, 246, 224, .82);
+    color: colors.$card-black;
+    background: colors.$paper-light;
     font-size: 12px;
     font-weight: 700;
 }
 
 .offline {
-    color: #985b45;
+    color: colors.$card-red;
 }
 
 .content {
     display: grid;
+    min-height: 0;
+    flex: 1;
     max-width: 1120px;
     grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr);
     gap: 22px;
@@ -56,8 +58,9 @@
 }
 
 .footer {
-    margin-top: 26px;
-    color: #687869;
+    flex: 0 0 auto;
+    margin-top: 8px;
+    color: colors.$ink-muted;
     font-size: 12px;
 }
 
@@ -68,6 +71,8 @@
 @media (max-width: 760px) {
     .content {
         grid-template-columns: 1fr;
+        grid-template-rows: minmax(0, .85fr) minmax(0, 1.15fr);
+        gap: 10px;
     }
 }
 

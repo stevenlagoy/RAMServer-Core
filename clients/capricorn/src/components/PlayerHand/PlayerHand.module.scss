@@ -1,27 +1,31 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .hand {
-    z-index: 1;
+    position: absolute;
+    z-index: 3;
+    bottom: -14px;
+    left: 50%;
     display: flex;
-    width: min(100%, 900px);
+    width: min(96vw, 960px);
     min-height: 136px;
-    flex: 0 0 auto;
     align-items: center;
     gap: 16px;
     box-sizing: border-box;
-    margin: -2px auto -18px;
+    margin: 0;
     padding: 18px 28px;
     background-position: center;
     background-repeat: no-repeat;
     background-size: 100% 100%;
+    transform: translateX(-50%);
 }
 
 .identity {
     display: grid;
     min-width: 110px;
     gap: 5px;
-    color: #f6edce;
-    text-shadow: 0 1px 3px #4e402d;
+    color: colors.$paper-light;
+    text-shadow: 0 1px 3px colors.$card-black;
 }
 
 .identity strong {
@@ -39,16 +43,16 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    overflow-x: auto;
+    overflow: hidden;
 }
 
 .message {
     max-width: 300px;
-    color: #fff5d5;
+    color: colors.$paper-light;
     font-size: 12px;
     line-height: 1.4;
     text-align: center;
-    text-shadow: 0 1px 3px #4e402d;
+    text-shadow: 0 1px 3px colors.$card-black;
 }
 
 .sendButton {
@@ -57,7 +61,9 @@
 
 @media (max-width: 760px) {
     .hand {
+        bottom: -12px;
         min-height: 125px;
+        width: 100vw;
         gap: 6px;
         padding: 15px 20px;
     }

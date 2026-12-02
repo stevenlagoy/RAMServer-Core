@@ -1,70 +1,55 @@
 @use "../../styles/game-ui" as ui;
+@use "../../styles/colors" as colors;
 
 .page {
     @include ui.page-shell;
     position: relative;
     display: flex;
-    align-items: flex-start;
-    justify-content: flex-end;
+    align-items: center;
+    justify-content: center;
 }
 
 .entry {
+    @include ui.panel;
     position: relative;
     z-index: 1;
-    width: min(440px, 100%);
+    width: min(600px, 100%);
+    max-height: calc(100svh - 32px);
     box-sizing: border-box;
-    margin: 4vh 8vw 0 0;
-    padding: clamp(28px, 5vw, 52px);
-    border: 2px solid rgba(64, 87, 67, .5);
-    border-radius: 6px;
-    background: rgba(248, 242, 216, .94);
-    box-shadow: 8px 10px 0 rgba(50, 76, 63, .18);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(22px, 4vw, 46px);
 }
 
-.brandMark {
-    display: grid;
-    width: 52px;
-    height: 52px;
-    place-items: center;
-    border: 2px solid #476c59;
-    border-radius: 50%;
-    color: #f9f1d9;
-    background: #527b64;
-    font-size: 15px;
-    font-weight: 700;
-}
-
-.eyebrow {
-    @include ui.eyebrow;
+.emblem {
+    display: block;
+    width: clamp(64px, 18vh, 132px);
+    height: clamp(64px, 18vh, 132px);
+    margin-bottom: 8px;
+    object-fit: contain;
+    object-position: left center;
+    filter: drop-shadow(0 3px 4px colors.$paint-shadow);
 }
 
 .entry h1 {
     margin: 8px 0;
-    color: #354f40;
+    color: colors.$card-black;
     font: 400 clamp(38px, 6vw, 58px)/.98 JqkasWild, Georgia, serif;
 }
 
 .intro {
     max-width: 290px;
     margin: 12px 0 28px;
-    color: #607066;
+    color: colors.$ink-muted;
     font-size: 16px;
     line-height: 1.55;
 }
 
 .error {
     @include ui.error-message;
-}
-
-.gopher {
-    position: absolute;
-    bottom: 1vh;
-    left: 8vw;
-    width: min(38vw, 420px);
-    max-height: 60vh;
-    object-fit: contain;
-    object-position: bottom;
-    filter: drop-shadow(4px 8px 0 rgba(50, 76, 63, .14));
 }
 
 @media (max-width: 760px) {
@@ -76,12 +61,4 @@
         margin: 4vh 0 0;
     }
 
-    .gopher {
-        right: 0;
-        bottom: 0;
-        left: auto;
-        width: min(35vw, 230px);
-        max-height: 35vh;
-        opacity: .58;
-    }
 }

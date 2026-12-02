@@ -1,12 +1,16 @@
+@use "../../styles/colors" as colors;
+
 .page {
     display: flex;
-    min-height: 100vh;
+    position: relative;
+    height: 100svh;
+    min-height: 0;
     flex-direction: column;
     box-sizing: border-box;
-    padding: 14px clamp(12px, 3vw, 42px) 18px;
+    padding: 0;
     overflow: hidden;
-    color: #304337;
-    background-color: #a8c9bc;
+    color: colors.$card-black;
+    background-color: colors.$paper;
     background-position: center;
     background-size: cover;
     font-family: Georgia, "Times New Roman", serif;

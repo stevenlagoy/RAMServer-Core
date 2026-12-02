@@ -1,0 +1,25 @@
+@keyframes water-ripples-drift {
+0% {
+    background-position: 0px 0px, 120px 40px, -60px 140px, 90px -80px, -40px -30px;
+    transform: translate(-12px, -8px) scale(1.02) rotate(0deg);
+}
+50% {
+    background-position: 90px -70px, -80px 130px, 110px 40px, -90px 110px, 80px 60px;
+    transform: translate(10px, 6px) scale(1.04) rotate(1.5deg);
+}
+100% {
+    background-position: -110px 90px, 160px -90px, -120px -60px, 140px 120px, -90px 110px;
+    transform: translate(-6px, 10px) scale(1.02) rotate(-1deg);
+}
+}
+
+@keyframes water-tide-sway {
+0% {
+    background-position: 0% 50%;
+    transform: translateX(-1.5%) scale(1.02);
+}
+100% {
+    background-position: 100% 50%;
+    transform: translateX(1.5%) scale(1.04);
+}
+}

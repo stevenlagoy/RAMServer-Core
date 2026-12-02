@@ -1,23 +1,38 @@
+@use "../../styles/colors" as colors;
+
 .board {
-    position: relative;
-    display: flex;
-    min-height: 430px;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
+    position: absolute;
+    inset: 0;
+    display: block;
+    min-height: 0;
     isolation: isolate;
 }
 
 .dock {
     position: absolute;
+    z-index: -2;
+    top: 50%;
+    left: 50%;
+    width: min(92vw, 88svh, 1080px);
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 10px 7px colors.$paint-shadow);
+}
+
+.net {
+    position: absolute;
     z-index: -1;
     top: 50%;
     left: 50%;
-    width: min(90%, 1240px);
-    height: min(88%, 660px);
-    object-fit: fill;
+    width: min(56vw, 54svh, 610px);
+    height: min(56vw, 54svh, 610px);
+    object-fit: cover;
+    opacity: .14;
+    mix-blend-mode: multiply;
+    pointer-events: none;
     transform: translate(-50%, -50%);
-    filter: drop-shadow(0 10px 7px rgba(31, 57, 48, .24));
 }
 
 .pool {
@@ -30,17 +45,12 @@
     transform: translate(-50%, -50%);
 }
 
-.poolLabel,
-.poolNote {
-    color: #f4edcf;
-    font-size: 11px;
-    text-shadow: 0 1px 3px #253e34;
-}
-
 .poolLabel {
+    color: colors.$paper-light;
     font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
+    text-shadow: 0 1px 3px colors.$card-black;
 }
 
 .poolStack {
@@ -53,10 +63,10 @@
     position: absolute;
     width: 29px;
     height: 41px;
-    border: 2px solid #eee4c6;
+    border: 2px solid colors.$paper-light;
     border-radius: 4px;
-    background: repeating-linear-gradient(45deg, #6f9576, #6f9576 4px, #52775d 4px, #52775d 7px);
-    box-shadow: 1px 2px 3px rgba(24, 45, 37, .3);
+    background: url("@assets/wood_square.png") center / cover no-repeat;
+    box-shadow: 1px 2px 3px colors.$paint-shadow;
 }
 
 .poolStack span:nth-child(1) { left: 0; transform: rotate(-12deg); }
@@ -66,23 +76,23 @@
 .dialogue {
     position: absolute;
     z-index: 1;
-    top: 4%;
+    bottom: 205px;
     left: 50%;
     width: min(360px, 45vw);
     transform: translateX(-50%);
 }
 
 @media (max-width: 760px) {
-    .board {
-        min-height: 400px;
-    }
-
     .dock {
-        width: 112%;
-        height: 74%;
+        width: min(96vw, 82svh, 760px);
     }
 
     .pool {
         top: 46%;
+    }
+
+    .dialogue {
+        bottom: 200px;
+        width: min(82vw, 360px);
     }
 }

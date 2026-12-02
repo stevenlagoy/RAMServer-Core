@@ -1,10 +1,12 @@
+@use "../../styles/colors" as colors;
+
 .playingCard {
-	display: block;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-	border-radius: 4px;
-	background: transparent;
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
 }
 
 .playingCard img {
@@ -16,8 +18,9 @@
 
 .selectable {
 	flex: 0 0 58px;
-	border: 2px solid rgba(255, 246, 214, .55);
-	color: #fff5d5;
+	border: 2px solid colors.$paper-light;
+	color: colors.$card-black;
+	background: colors.$paper;
 	cursor: pointer;
 	transition: transform .16s ease, border-color .16s ease;
 }
@@ -29,8 +32,8 @@
 
 .selected,
 .selectable:hover {
-	border-color: #f0bf61;
-	transform: translateY(-7px);
+    border-color: colors.$card-red;
+    transform: translateY(-7px);
 }
 
 @media (max-width: 760px) {

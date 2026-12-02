@@ -1,46 +1,58 @@
 import dock from "@assets/dock.png";
+import net from "@assets/net.png";
 import Player from "../Player";
 import TextBox from "../TextBox";
 import type { Snapshot } from "../../network/connection";
+import type { GoFishView } from "../../utils/gameHelpers";
+import type { CSSProperties } from "react";
 import styles from "./GameBoard.module.scss";
 
 type Props = {
     snapshot: Snapshot;
     playerId: string;
+    view: GoFishView | null;
     targetPlayerId: string;
+    canSelectPlayers: boolean;
+    instruction: string;
     onSelectPlayer: (playerId: string) => void;
 };
 
-export default function GameBoard({ snapshot, playerId, targetPlayerId, onSelectPlayer }: Props) {
-    const players = snapshot.players.filter((player) => player.playerId !== playerId);
-    const activePlayer = snapshot.players.find((player) => player.playerId === snapshot.activePlayerId);
-
+export default function GameBoard({ snapshot, playerId, view, targetPlayerId, canSelectPlayers, instruction, onSelectPlayer }: Props) {
+    const playerOrder = snapshot.playerOrder.length
+        ? snapshot.playerOrder
+        : snapshot.players.map((player) => player.playerId);
+    const participantCount = playerOrder.length;
+    const ownOrder = Math.max(0, playerOrder.indexOf(playerId));
+    const players = playerOrder
+        .filter((id) => id !== playerId)
+        .map((id) => ({
+            player: snapshot.players.find((player) => player.playerId === id),
+            order: playerOrder.indexOf(id),
+        }))
+        .filter((entry) => entry.player !== undefined)
+        .map(({ player, order }) => ({
+            player,
+            angle: 180 + ((order - ownOrder + participantCount) % participantCount) * (360 / participantCount),
+            cardCount: view?.players.find((viewPlayer) => viewPlayer.order === order)?.handSize,
+        }));
     return (
         <section className={styles.board} aria-label="Go Fish game table">
             <img className={styles.dock} src={dock} alt="" />
-            <div className={styles.pool} aria-label="Card pool">
-                <span className={styles.poolLabel}>The pool</span>
-                <div className={styles.poolStack}><span /><span /><span /></div>
-                <span className={styles.poolNote}>Draw when asked to go fish</span>
-            </div>
-            {players.map((player, index) => (
+            {players.map(({ player, angle, cardCount }) => (
                 <Player
-                    key={player.playerId}
+                    key={player!.playerId}
                     variant="seat"
-                    displayName={player.displayName}
-                    role={player.role}
-                    active={player.playerId === snapshot.activePlayerId}
-                    selected={player.playerId === targetPlayerId}
-                    seatPosition={index}
-                    onSelect={() => onSelectPlayer(player.playerId)}
+                    displayName={player!.displayName}
+                    role={player!.role}
+                    active={player!.playerId === snapshot.activePlayerId}
+                    selected={player!.playerId === targetPlayerId}
+                    cardCount={cardCount}
+                    disabled={!canSelectPlayers}
+                    style={{ "--seat-angle": `${angle}deg` } as CSSProperties}
+                    onSelect={canSelectPlayers ? () => onSelectPlayer(player!.playerId) : undefined}
                 />
             ))}
-            <div className={styles.dialogue}>
-                <TextBox
-                    id="game-message"
-                    text={activePlayer ? `${activePlayer.displayName}'s turn` : "The dealer is getting the cards ready."}
-                />
-            </div>
+            {instruction && <div className={styles.dialogue}><TextBox id="game-message" text={instruction} /></div>}
         </section>
     );
 }

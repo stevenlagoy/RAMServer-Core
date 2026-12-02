@@ -1,6 +1,7 @@
 import styles from "./Player.module.scss";
 import gopher from "@assets/gopher.png";
 import bucket from "@assets/bucket.png";
+import type { CSSProperties } from "react";
 
 type Props = {
     displayName: string;
@@ -12,7 +13,8 @@ type Props = {
     selected?: boolean;
     isSelf?: boolean;
     variant?: "seat" | "roster";
-    seatPosition?: number;
+    disabled?: boolean;
+    style?: CSSProperties;
     onSelect?: () => void;
 };
 
@@ -26,13 +28,13 @@ export default function Player({
     selected = false,
     isSelf = false,
     variant = "seat",
-    seatPosition = 0,
+    disabled = false,
+    style,
     onSelect,
 }: Props) {
     const className = [
         styles.player,
         styles[variant],
-        variant === "seat" ? styles[`seat${seatPosition % 4}`] : "",
         active ? styles.active : "",
         selected ? styles.selected : "",
         !connected ? styles.disconnected : "",
@@ -62,7 +64,9 @@ export default function Player({
             <button
                 type="button"
                 className={className}
+                style={style}
                 onClick={onSelect}
+                disabled={disabled || !onSelect}
                 aria-pressed={selected}
                 aria-label={`${displayName}, ${role}${active ? ", current turn" : ""}`}
             >
