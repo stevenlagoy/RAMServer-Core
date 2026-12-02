@@ -58,6 +58,16 @@ export class Snapshot {
     get inProgress(): boolean {
         return this.status === SessionStatus.IN_PROGRESS;
     }
+
+    get seatOrder(): string[] {
+        const spectators = new Set(
+            this.players
+                .filter((player) => player.role.toLowerCase() === "spectator")
+                .map((player) => player.playerId),
+        );
+        const order = this.playerOrder.length ? this.playerOrder : this.players.map((player) => player.playerId);
+        return order.filter((id) => !spectators.has(id));
+    }
 }
 
 export type ConnectedEvent = { type: "connected"; serverVersion: string };

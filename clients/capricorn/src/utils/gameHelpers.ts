@@ -1,7 +1,66 @@
 import { cards } from "@data/cards";
+import { rankLabels } from "../protocol/gofish";
 
 const ranks = ["Ace", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Jack", "Queen", "King"];
 const suits = ["Spades", "Hearts", "Diamonds", "Clubs"];
+
+export const ActionType = {
+    Ask: 1,
+    Send: 2,
+    SendAndTopUp: 3,
+    PlaceBook: 4,
+    Draw: 5,
+    TopUp: 6,
+    EndTurn: 7,
+    Deal: 8,
+    Catch: 9,
+} as const;
+
+type HasPayload = { payload: Uint8Array };
+
+export function actionsOfType<T extends HasPayload>(actions: T[], ...types: number[]): T[] {
+    return actions.filter((action) => types.includes(action.payload[0]));
+}
+
+// Ask payload: [Ask, fromOrder, toOrder, rank]
+export function askActionsForTarget<T extends HasPayload>(
+    actions: T[],
+    seatOrder: string[],
+    targetPlayerId: string,
+): T[] {
+    const targetOrder = seatOrder.indexOf(targetPlayerId);
+    if (targetOrder < 0) return [];
+    return actionsOfType(actions, ActionType.Ask).filter((action) => action.payload[2] === targetOrder);
+}
+
+export type InstructionContext = {
+    isMyTurn: boolean;
+    requesterName: string; // Who asked for cards
+};
+
+export function describeInstruction(actions: HasPayload[], ctx: InstructionContext): string {
+    if (!ctx.isMyTurn || actions.length === 0) return "";
+    const has = (type: number) => actions.some((action) => action.payload[0] === type);
+    const [response] = actionsOfType(actions, ActionType.Send, ActionType.SendAndTopUp);
+
+    if (has(ActionType.Deal)) return "Deal the cards to start the game.";
+    if (response) {
+        const ids = responseCardIds(response.payload);
+        if (ids.length === 0) {
+            return `You don't have any of the cards ${ctx.requesterName} asked for. Tell them to go fish!`
+        }
+        const rank = (rankLabelForCardId(ids[0]) ?? "requested cards").toLowerCase();
+        const afterwards = response.payload[0] == ActionType.SendAndTopUp ? " You will draw from the pool afterwards." : "";
+        return `Return your ${rank} to ${ctx.requesterName} (${ids.length} ${ids.length === 1 ? "card" : "cards"}). Select them or drag each one to ${ctx.requesterName}.${afterwards}`;
+    }
+    if (has(ActionType.Catch)) return "A catch is available. Choose it to continue.";
+    if (has(ActionType.TopUp)) return "Your hand is empty. Draw a card from the pool.";
+    if (has(ActionType.Draw)) return "Go fish: draw a card from the pool.";
+    if (has(ActionType.Ask)) return "Choose an opponent, then a rank to ask for.";
+    if (has(ActionType.PlaceBook)) return "Place your completed book or end your turn.";
+    if (has(ActionType.EndTurn)) return "End your turn.";
+    return "Choose an available action to continue.";
+}
 
 export type GoFishPlayerView = {
     order: number;
@@ -56,7 +115,7 @@ export function decodeGoFishView(bytes: Uint8Array): GoFishView | null {
 
     return {
         self,
-        hand,
+        hand: sortCardIdsByRank(hand),
         players,
         turnNumber,
         poolSize,
@@ -73,4 +132,87 @@ export function responseCardIds(payload: Uint8Array): number[] {
 export function cardForId(id: number) {
     if (id < 1 || id > 52) return undefined;
     return cards.get(`${ranks[(id - 1) % 13]} of ${suits[Math.floor((id - 1) / 13)]}`);
+}
+
+export function sortCardIdsByRank(cardIds: number[]): number[] {
+    return [...cardIds].sort((first, second) =>
+        ((first - 1) % 13) - ((second - 1) % 13) || first - second);
+}
+
+export function rankLabelForCardId(id: number): string | undefined {
+    return id >= 1 && id <= 52 ? rankLabels[(id - 1) % 13] : undefined;
+}
+
+export type RecentActionInfo = {
+    text: string;
+    cardIds: number[];
+    kind: "transfer" | "catch" | "draw" | "action";
+};
+
+export function describeRecentAction(
+    payload: Uint8Array,
+    playerOrder: string[],
+    players: { playerId: string; displayName: string }[],
+): RecentActionInfo | null {
+    if (!payload.length) return null;
+
+    const playerName = (order: number) => {
+        const playerId = playerOrder[order];
+        return players.find((player) => player.playerId === playerId)?.displayName ?? "A player";
+    };
+
+    switch (payload[0]) {
+        case 1:
+            if (payload.length < 4 || payload[3] < 1 || payload[3] > 13) return null;
+            return {
+                text: `${playerName(payload[1])} asked ${playerName(payload[2])} for ${rankLabels[payload[3] - 1]}.`,
+                cardIds: [],
+                kind: "action",
+            };
+        case 2: {
+            const count = payload[3] ?? 0;
+            const cardIds = Array.from(payload.slice(4, 4 + count));
+            if (cardIds.length !== count) return null;
+            // payload[1] is the player who asked, payload[2] the player who answered
+            const asker = playerName(payload[1]);
+            const responder = playerName(payload[2]);
+            if (count === 0) {
+                return { text: `${responder} told ${asker} to go fish!`, cardIds: [], kind: "draw" };
+            }
+            return {
+                text: `${responder} sent ${count} ${count === 1 ? "card" : "cards"} to ${asker}.`,
+                cardIds,
+                kind: "transfer",
+            };
+        }
+        case 3: {
+            const count = payload[4] ?? 0;
+            const cardIds = Array.from(payload.slice(5, 5 + count));
+            if (cardIds.length !== count) return null;
+            const asker = playerName(payload[1]);
+            const responder = playerName(payload[2]);
+            return {
+                text: `${responder} sent ${count} ${count === 1 ? "card" : "cards"} to ${asker} and drew from the pool.`,
+                cardIds,
+                kind: "transfer",
+            };
+        }
+        case 4:
+            if (payload.length < 3 || payload[2] < 1 || payload[2] > 13) return null;
+            return {
+                text: `${playerName(payload[1])} completed a ${rankLabels[payload[2] - 1]} book!`,
+                cardIds: [],
+                kind: "action",
+            };
+        case 5:
+            return { text: `${playerName(payload[1])} drew a card from the pool.`, cardIds: [], kind: "draw" };
+        case 6:
+            return { text: `${playerName(payload[1])} ran out of cards and drew from the pool.`, cardIds: [], kind: "draw" };
+        case 8:
+            return { text: "The cards have been dealt!", cardIds: [], kind: "action" };
+        case 9:
+            return { text: "A catch was made!", cardIds: [], kind: "catch" };
+        default:
+            return null;
+    }
 }

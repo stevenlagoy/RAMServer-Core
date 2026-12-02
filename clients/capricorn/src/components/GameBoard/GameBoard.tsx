@@ -1,11 +1,14 @@
 import dock from "@assets/dock.png";
 import net from "@assets/net.png";
 import Player from "../Player";
+import PlayingCard from "../PlayingCard";
 import TextBox from "../TextBox";
 import type { Snapshot } from "../../network/connection";
-import type { GoFishView } from "../../utils/gameHelpers";
-import type { CSSProperties } from "react";
+import { cardForId, describeRecentAction, type GoFishView } from "../../utils/gameHelpers";
+import { useEffect, useState, type CSSProperties } from "react";
 import styles from "./GameBoard.module.scss";
+
+const ANNOUNCEMENT_MS = 4000;
 
 type Props = {
     snapshot: Snapshot;
@@ -14,13 +17,23 @@ type Props = {
     targetPlayerId: string;
     canSelectPlayers: boolean;
     instruction: string;
+    dropTargetPlayerId: string;
     onSelectPlayer: (playerId: string) => void;
+    onDropCard: (cardId: number) => void;
 };
 
-export default function GameBoard({ snapshot, playerId, view, targetPlayerId, canSelectPlayers, instruction, onSelectPlayer }: Props) {
-    const playerOrder = snapshot.playerOrder.length
-        ? snapshot.playerOrder
-        : snapshot.players.map((player) => player.playerId);
+export default function GameBoard({
+    snapshot,
+    playerId,
+    view,
+    targetPlayerId,
+    canSelectPlayers,
+    instruction,
+    dropTargetPlayerId,
+    onSelectPlayer,
+    onDropCard,
+}: Props) {
+    const playerOrder = snapshot.seatOrder;
     const participantCount = playerOrder.length;
     const ownOrder = Math.max(0, playerOrder.indexOf(playerId));
     const players = playerOrder
@@ -31,27 +44,64 @@ export default function GameBoard({ snapshot, playerId, view, targetPlayerId, ca
         }))
         .filter((entry) => entry.player !== undefined)
         .map(({ player, order }) => ({
-            player,
+            player: player!,
+            order,
             angle: 180 + ((order - ownOrder + participantCount) % participantCount) * (360 / participantCount),
             cardCount: view?.players.find((viewPlayer) => viewPlayer.order === order)?.handSize,
+            bookCount: view?.players.find((viewPlayer) => viewPlayer.order === order)?.books.length,
         }));
+    const announcement = view ? describeRecentAction(view.recentAction, playerOrder, snapshot.players) : null;
+    const announcementKey = `${snapshot.version}-${Array.from(view?.recentAction ?? []).join("-")}`;
+    const [dismissedKey, setDismissedKey] = useState("");
+    useEffect(() => {
+        const timer = setTimeout(() => setDismissedKey(announcementKey), ANNOUNCEMENT_MS);
+        return () => clearTimeout(timer);
+    }, [announcementKey]);
+    const visibleAnnouncement = announcement && dismissedKey !== announcementKey ? announcement : null;
+
     return (
         <section className={styles.board} aria-label="Go Fish game table">
-            <img className={styles.dock} src={dock} alt="" />
-            {players.map(({ player, angle, cardCount }) => (
+            <img className={styles.dock} src={dock} alt="" draggable={false} />
+            {players.map(({ player, order, angle, cardCount, bookCount }) => (
                 <Player
-                    key={player!.playerId}
+                    key={player.playerId}
                     variant="seat"
-                    displayName={player!.displayName}
-                    role={player!.role}
-                    active={player!.playerId === snapshot.activePlayerId}
-                    selected={player!.playerId === targetPlayerId}
+                    displayName={player.displayName}
+                    active={player.playerId === snapshot.activePlayerId}
+                    selected={player.playerId === targetPlayerId}
                     cardCount={cardCount}
-                    disabled={!canSelectPlayers}
+                    bookCount={bookCount}
+                    disabled={!canSelectPlayers && player.playerId !== dropTargetPlayerId}
+                    dropTarget={player.playerId === dropTargetPlayerId}
+                    onDropCard={onDropCard}
                     style={{ "--seat-angle": `${angle}deg` } as CSSProperties}
-                    onSelect={canSelectPlayers ? () => onSelectPlayer(player!.playerId) : undefined}
+                    onSelect={canSelectPlayers ? () => onSelectPlayer(player.playerId) : undefined}
                 />
             ))}
+            {view && (
+                <div className={styles.pool} role="status" aria-label={`${view.poolSize} cards left in the pool`}>
+                    <span className={styles.poolCount}>{view.poolSize}</span>
+                </div>
+            )}
+            {visibleAnnouncement && (
+                <div
+                    key={announcementKey}
+                    className={`${styles.announcement} ${visibleAnnouncement.kind === "catch" ? styles.catchAnnouncement : ""}`}
+                    aria-live="polite"
+                >
+                    <p>{visibleAnnouncement.text}</p>
+                    {visibleAnnouncement.cardIds.length > 0 && (
+                        <div className={styles.transferCards}>
+                            {visibleAnnouncement.cardIds.map((id) => {
+                                const card = cardForId(id);
+                                return card ? (
+                                    <PlayingCard key={id} imgSrc={card.imgSrc} name={card.name} symbol={card.symbol} />
+                                ) : null;
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
             {instruction && <div className={styles.dialogue}><TextBox id="game-message" text={instruction} /></div>}
         </section>
     );

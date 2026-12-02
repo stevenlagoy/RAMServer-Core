@@ -3,6 +3,8 @@ export const rankLabels = [
     "Eights", "Nines", "Tens", "Jacks", "Queens", "Kings",
 ];
 
+export const rankSymbols = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+
 export function encodeAsk(fromOrder: number, toOrder: number, rank: number): Uint8Array {
     return new Uint8Array([1, fromOrder, toOrder, rank]);
 }

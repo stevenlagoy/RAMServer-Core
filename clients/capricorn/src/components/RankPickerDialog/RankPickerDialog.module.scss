@@ -64,3 +64,29 @@
     font-size: 24px;
     cursor: pointer;
 }
+
+.ranks {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    gap: 0.6rem;
+    width: 100%;
+}
+
+.rankButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 4.25rem;
+  white-space: nowrap;
+}
+
+.rankSymbol {
+    font-size: 1.75rem;
+    line-height: 1;
+}
+
+.rankName {
+    font-size: 0.8rem;
+}

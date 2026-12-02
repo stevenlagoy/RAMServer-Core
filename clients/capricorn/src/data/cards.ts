@@ -67,7 +67,7 @@ export const cards = new Map<string, Card>([
         rank: "Ace",
         value: 1,
         suit: "Hearts",
-        symbol: "A♣",
+        symbol: "A♥",
     }],
     ["Two of Hearts", {
         imgSrc: two_hearts,
@@ -75,7 +75,7 @@ export const cards = new Map<string, Card>([
         rank: "Two",
         value: 2,
         suit: "Hearts",
-        symbol: "2♣",
+        symbol: "2♥",
     }],
     ["Three of Hearts", {
         imgSrc: three_hearts,
@@ -83,7 +83,7 @@ export const cards = new Map<string, Card>([
         rank: "Three",
         value: 3,
         suit: "Hearts",
-        symbol: "3♣",
+        symbol: "3♥",
     }],
     ["Four of Hearts", {
         imgSrc: four_hearts,
@@ -91,7 +91,7 @@ export const cards = new Map<string, Card>([
         rank: "Four",
         value: 4,
         suit: "Hearts",
-        symbol: "4♣",
+        symbol: "4♥",
     }],
     ["Five of Hearts", {
         imgSrc: five_hearts,
@@ -99,7 +99,7 @@ export const cards = new Map<string, Card>([
         rank: "Five",
         value: 5,
         suit: "Hearts",
-        symbol: "5♣",
+        symbol: "5♥",
     }],
     ["Six of Hearts", {
         imgSrc: six_hearts,
@@ -107,7 +107,7 @@ export const cards = new Map<string, Card>([
         rank: "Six",
         value: 6,
         suit: "Hearts",
-        symbol: "6♣",
+        symbol: "6♥",
     }],
     ["Seven of Hearts", {
         imgSrc: seven_hearts,
@@ -115,7 +115,7 @@ export const cards = new Map<string, Card>([
         rank: "Seven",
         value: 7,
         suit: "Hearts",
-        symbol: "7♣",
+        symbol: "7♥",
     }],
     ["Eight of Hearts", {
         imgSrc: eight_hearts,
@@ -123,7 +123,7 @@ export const cards = new Map<string, Card>([
         rank: "Eight",
         value: 8,
         suit: "Hearts",
-        symbol: "8♣",
+        symbol: "8♥",
     }],
     ["Nine of Hearts", {
         imgSrc: nine_hearts,
@@ -131,7 +131,7 @@ export const cards = new Map<string, Card>([
         rank: "Nine",
         value: 9,
         suit: "Hearts",
-        symbol: "9♣",
+        symbol: "9♥",
     }],
     ["Ten of Hearts", {
         imgSrc: ten_hearts,
@@ -139,7 +139,7 @@ export const cards = new Map<string, Card>([
         rank: "Ten",
         value: 10,
         suit: "Hearts",
-        symbol: "10♣",
+        symbol: "10♥",
     }],
     ["Jack of Hearts", {
         imgSrc: jack_hearts,
@@ -147,7 +147,7 @@ export const cards = new Map<string, Card>([
         rank: "Jack",
         value: 11,
         suit: "Hearts",
-        symbol: "J♣",
+        symbol: "J♥",
     }],
     ["Queen of Hearts", {
         imgSrc: queen_hearts,
@@ -155,7 +155,7 @@ export const cards = new Map<string, Card>([
         rank: "Queen",
         value: 12,
         suit: "Hearts",
-        symbol: "Q♣",
+        symbol: "Q♥",
     }],
     ["King of Hearts", {
         imgSrc: king_hearts,
@@ -163,7 +163,7 @@ export const cards = new Map<string, Card>([
         rank: "King",
         value: 13,
         suit: "Hearts",
-        symbol: "K♣",
+        symbol: "K♥",
     }],
     ["Ace of Spades", {
         imgSrc: ace_spades,
@@ -171,7 +171,7 @@ export const cards = new Map<string, Card>([
         rank: "Ace",
         value: 1,
         suit: "Spades",
-        symbol: "A♣",
+        symbol: "A♠",
     }],
     ["Two of Spades", {
         imgSrc: two_spades,
@@ -179,7 +179,7 @@ export const cards = new Map<string, Card>([
         rank: "Two",
         value: 2,
         suit: "Spades",
-        symbol: "2♣",
+        symbol: "2♠",
     }],
     ["Three of Spades", {
         imgSrc: three_spades,
@@ -187,7 +187,7 @@ export const cards = new Map<string, Card>([
         rank: "Three",
         value: 3,
         suit: "Spades",
-        symbol: "3♣",
+        symbol: "3♠",
     }],
     ["Four of Spades", {
         imgSrc: four_spades,
@@ -195,7 +195,7 @@ export const cards = new Map<string, Card>([
         rank: "Four",
         value: 4,
         suit: "Spades",
-        symbol: "4♣",
+        symbol: "4♠",
     }],
     ["Five of Spades", {
         imgSrc: five_spades,
@@ -203,7 +203,7 @@ export const cards = new Map<string, Card>([
         rank: "Five",
         value: 5,
         suit: "Spades",
-        symbol: "5♣",
+        symbol: "5♠",
     }],
     ["Six of Spades", {
         imgSrc: six_spades,
@@ -211,7 +211,7 @@ export const cards = new Map<string, Card>([
         rank: "Six",
         value: 6,
         suit: "Spades",
-        symbol: "6♣",
+        symbol: "6♠",
     }],
     ["Seven of Spades", {
         imgSrc: seven_spades,
@@ -219,7 +219,7 @@ export const cards = new Map<string, Card>([
         rank: "Seven",
         value: 7,
         suit: "Spades",
-        symbol: "7♣",
+        symbol: "7♠",
     }],
     ["Eight of Spades", {
         imgSrc: eight_spades,
@@ -227,7 +227,7 @@ export const cards = new Map<string, Card>([
         rank: "Eight",
         value: 8,
         suit: "Spades",
-        symbol: "8♣",
+        symbol: "8♠",
     }],
     ["Nine of Spades", {
         imgSrc: nine_spades,
@@ -235,7 +235,7 @@ export const cards = new Map<string, Card>([
         rank: "Nine",
         value: 9,
         suit: "Spades",
-        symbol: "9♣",
+        symbol: "9♠",
     }],
     ["Ten of Spades", {
         imgSrc: ten_spades,
@@ -243,7 +243,7 @@ export const cards = new Map<string, Card>([
         rank: "Ten",
         value: 10,
         suit: "Spades",
-        symbol: "10♣",
+        symbol: "10♠",
     }],
     ["Jack of Spades", {
         imgSrc: jack_spades,
@@ -251,7 +251,7 @@ export const cards = new Map<string, Card>([
         rank: "Jack",
         value: 11,
         suit: "Spades",
-        symbol: "J♣",
+        symbol: "J♠",
     }],
     ["Queen of Spades", {
         imgSrc: queen_spades,
@@ -259,7 +259,7 @@ export const cards = new Map<string, Card>([
         rank: "Queen",
         value: 12,
         suit: "Spades",
-        symbol: "Q♣",
+        symbol: "Q♠",
     }],
     ["King of Spades", {
         imgSrc: king_spades,
@@ -267,7 +267,7 @@ export const cards = new Map<string, Card>([
         rank: "King",
         value: 13,
         suit: "Spades",
-        symbol: "K♣",
+        symbol: "K♠",
     }],
     ["Ace of Diamonds", {
         imgSrc: ace_diamonds,
@@ -275,7 +275,7 @@ export const cards = new Map<string, Card>([
         rank: "Ace",
         value: 1,
         suit: "Diamonds",
-        symbol: "A♣",
+        symbol: "A♦",
     }],
     ["Two of Diamonds", {
         imgSrc: two_diamonds,
@@ -283,7 +283,7 @@ export const cards = new Map<string, Card>([
         rank: "Two",
         value: 2,
         suit: "Diamonds",
-        symbol: "2♣",
+        symbol: "2♦",
     }],
     ["Three of Diamonds", {
         imgSrc: three_diamonds,
@@ -291,7 +291,7 @@ export const cards = new Map<string, Card>([
         rank: "Three",
         value: 3,
         suit: "Diamonds",
-        symbol: "3♣",
+        symbol: "3♦",
     }],
     ["Four of Diamonds", {
         imgSrc: four_diamonds,
@@ -299,7 +299,7 @@ export const cards = new Map<string, Card>([
         rank: "Four",
         value: 4,
         suit: "Diamonds",
-        symbol: "4♣",
+        symbol: "4♦",
     }],
     ["Five of Diamonds", {
         imgSrc: five_diamonds,
@@ -307,7 +307,7 @@ export const cards = new Map<string, Card>([
         rank: "Five",
         value: 5,
         suit: "Diamonds",
-        symbol: "5♣",
+        symbol: "5♦",
     }],
     ["Six of Diamonds", {
         imgSrc: six_diamonds,
@@ -315,7 +315,7 @@ export const cards = new Map<string, Card>([
         rank: "Six",
         value: 6,
         suit: "Diamonds",
-        symbol: "6♣",
+        symbol: "6♦",
     }],
     ["Seven of Diamonds", {
         imgSrc: seven_diamonds,
@@ -323,7 +323,7 @@ export const cards = new Map<string, Card>([
         rank: "Seven",
         value: 7,
         suit: "Diamonds",
-        symbol: "7♣",
+        symbol: "7♦",
     }],
     ["Eight of Diamonds", {
         imgSrc: eight_diamonds,
@@ -331,7 +331,7 @@ export const cards = new Map<string, Card>([
         rank: "Eight",
         value: 8,
         suit: "Diamonds",
-        symbol: "8♣",
+        symbol: "8♦",
     }],
     ["Nine of Diamonds", {
         imgSrc: nine_diamonds,
@@ -339,7 +339,7 @@ export const cards = new Map<string, Card>([
         rank: "Nine",
         value: 9,
         suit: "Diamonds",
-        symbol: "9♣",
+        symbol: "9♦",
     }],
     ["Ten of Diamonds", {
         imgSrc: ten_diamonds,
@@ -347,7 +347,7 @@ export const cards = new Map<string, Card>([
         rank: "Ten",
         value: 10,
         suit: "Diamonds",
-        symbol: "10♣",
+        symbol: "10♦",
     }],
     ["Jack of Diamonds", {
         imgSrc: jack_diamonds,
@@ -355,7 +355,7 @@ export const cards = new Map<string, Card>([
         rank: "Jack",
         value: 11,
         suit: "Diamonds",
-        symbol: "J♣",
+        symbol: "J♦",
     }],
     ["Queen of Diamonds", {
         imgSrc: queen_diamonds,
@@ -363,7 +363,7 @@ export const cards = new Map<string, Card>([
         rank: "Queen",
         value: 12,
         suit: "Diamonds",
-        symbol: "Q♣",
+        symbol: "Q♦",
     }],
     ["King of Diamonds", {
         imgSrc: king_diamonds,
@@ -371,7 +371,7 @@ export const cards = new Map<string, Card>([
         rank: "King",
         value: 13,
         suit: "Diamonds",
-        symbol: "K♣",
+        symbol: "K♦",
     }],
     ["Ace of Clubs", {
         imgSrc: ace_clubs,

@@ -87,11 +87,14 @@
     flex-wrap: wrap;
     gap: 10px;
     width: min(92vw, 900px);
+    min-height: 3.5rem;
     transform: translateX(-50%);
 }
 
 .error {
     @include ui.error-message;
+    display: block;
+    min-height: 1.5em;
     position: absolute;
     z-index: 6;
     top: 62px;

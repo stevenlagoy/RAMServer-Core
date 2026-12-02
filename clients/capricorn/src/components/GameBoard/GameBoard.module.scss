@@ -6,6 +6,7 @@
     display: block;
     min-height: 0;
     isolation: isolate;
+    user-select: none;
 }
 
 .dock {
@@ -37,41 +38,76 @@
 
 .pool {
     position: absolute;
-    top: 47%;
+    top: 45%;
     left: 50%;
+    width: 14rem;
+    height: 8rem;
     display: grid;
     justify-items: center;
-    gap: 7px;
+    gap: 3px;
     transform: translate(-50%, -50%);
+    pointer-events: none;
 }
 
-.poolLabel {
-    color: colors.$paper-light;
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    text-shadow: 0 1px 3px colors.$card-black;
-}
-
-.poolStack {
-    position: relative;
-    width: 55px;
-    height: 43px;
-}
-
-.poolStack span {
+.poolCount {
     position: absolute;
-    width: 29px;
-    height: 41px;
-    border: 2px solid colors.$paper-light;
-    border-radius: 4px;
-    background: url("@assets/wood_square.png") center / cover no-repeat;
-    box-shadow: 1px 2px 3px colors.$paint-shadow;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-top: 0.25rem;
 }
 
-.poolStack span:nth-child(1) { left: 0; transform: rotate(-12deg); }
-.poolStack span:nth-child(2) { top: -3px; left: 12px; transform: rotate(4deg); }
-.poolStack span:nth-child(3) { top: 2px; left: 24px; transform: rotate(15deg); }
+.announcement {
+    position: absolute;
+    z-index: 4;
+    top: 78px;
+    left: 50%;
+    display: grid;
+    width: min(440px, 72vw);
+    justify-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: 2px solid colors.$paper-light;
+    border-radius: 8px;
+    color: colors.$paper-light;
+    background: rgba(colors.$card-black, .86);
+    text-align: center;
+    transform: translateX(-50%);
+    animation: event-enter .45s cubic-bezier(.2, 1.4, .4, 1) both;
+    pointer-events: none;
+}
+
+.announcement p {
+    margin: 0;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.transferCards {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+}
+
+.transferCards > * {
+    width: 42px;
+    filter: drop-shadow(0 3px 4px colors.$paint-shadow);
+}
+
+.catchAnnouncement {
+    top: 35%;
+    width: min(560px, 84vw);
+    border: 4px solid colors.$card-red;
+    font-size: 23px;
+    text-transform: uppercase;
+    animation: catch-impact .75s cubic-bezier(.15, 1.4, .35, 1) both;
+}
+
+.catchAnnouncement p {
+    font-size: clamp(24px, 5vw, 42px);
+    text-shadow: 0 2px 0 colors.$card-red;
+}
 
 .dialogue {
     position: absolute;
@@ -80,6 +116,19 @@
     left: 50%;
     width: min(360px, 45vw);
     transform: translateX(-50%);
+    pointer-events: none;
+}
+
+@keyframes event-enter {
+    from { opacity: 0; transform: translate(-50%, -18px) scale(.8); }
+    to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes catch-impact {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(.15) rotate(-12deg); }
+    55% { opacity: 1; transform: translate(-50%, -50%) scale(1.16) rotate(5deg); }
+    75% { transform: translate(-50%, -50%) scale(.92) rotate(-2deg); }
+    100% { transform: translate(-50%, -50%) scale(1) rotate(0); }
 }
 
 @media (max-width: 760px) {
@@ -94,5 +143,15 @@
     .dialogue {
         bottom: 200px;
         width: min(82vw, 360px);
+    }
+
+    .announcement {
+        top: 84px;
+        width: min(82vw, 440px);
+    }
+
+    .catchAnnouncement {
+        top: 38%;
+        width: min(88vw, 560px);
     }
 }

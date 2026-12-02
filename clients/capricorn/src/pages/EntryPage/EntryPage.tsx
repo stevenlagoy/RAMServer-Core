@@ -13,7 +13,7 @@ export default function EntryPage({ connecting, error, onConnect }: Props) {
     return (
         <main className={styles.page} style={{ backgroundImage: `url(${background})` }}>
             <section className={styles.entry}>
-                <img className={styles.emblem} src={capricorn} alt="" />
+                <img className={styles.emblem} src={capricorn} alt="" draggable={false} />
                 <h1>Capricorn: Go Fish</h1>
                 <p className={styles.intro}>Play Go Fish on RAMServer</p>
                 <ConnectForm connecting={connecting} onConnect={onConnect} />

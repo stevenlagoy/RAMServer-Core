@@ -14,6 +14,8 @@ type Props = {
 
 export default function WaitingRoomPage({ snapshot, playerId, error, onLeave, onSetReady }: Props) {
     const ownPlayer = snapshot.players.find((player) => player.playerId === playerId);
+    const spectatorCount = snapshot.players.filter((player) => player.role.toLowerCase() === "spectator").length;
+    const playerCount = snapshot.players.length - spectatorCount;
 
     return (
         <main className={styles.page} style={{ backgroundImage: `url(${background})` }}>
@@ -23,9 +25,9 @@ export default function WaitingRoomPage({ snapshot, playerId, error, onLeave, on
             <section className={styles.room}>
                 <div className={styles.rosterHeader}>
                     <div>
-                        <h2>Players &amp; roles</h2>
+                        <h2>Waiting room</h2>
                     </div>
-                    <span>{snapshot.players.length} present</span>
+                    <span>{playerCount} {playerCount === 1 ? "player" : "players"} · {spectatorCount} {spectatorCount === 1 ? "spectator" : "spectators"}</span>
                 </div>
                 <PlayerRoster players={snapshot.players} playerId={playerId} />
                 <ReadyToggle ready={ownPlayer?.ready ?? false} onChange={onSetReady} />

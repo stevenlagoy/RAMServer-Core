@@ -42,6 +42,10 @@
 .active {
     border-color: colors.$card-red;
     background: rgba(colors.$paper-light, .42);
+
+    .avatar {
+        filter: drop-shadow(0 0 3px #ffd34d) drop-shadow(0 0 10px #ffd34d);
+    }
 }
 
 .name {
@@ -59,6 +63,32 @@
     width: 82px;
     height: 90px;
     object-fit: contain;
+}
+
+.dropTarget .avatar {
+    animation: drop-pulse 1s ease-in-out infinite;
+}
+
+.dragOver .avatar {
+    filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 16px #ffd34d);
+}
+
+.dropHint {
+    position: relative;
+    z-index: 2;
+}
+
+@keyframes drop-pulse {
+    50% {
+        filter: drop-shadow(0 0 4px #ffd34d) drop-shadow(0 0 16px #ffd34d);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dropTarget .avatar {
+        animation: none;
+        filter: drop-shadow(0 0 10px #ffd34d);
+    }
 }
 
 .role {
@@ -85,9 +115,15 @@
     top: 12px;
     left: 0;
     width: 100%;
-    color: colors.$card-black;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
     font-size: 12px;
     text-align: center;
+}
+
+.bookCount {
+    position: relative;
+    z-index: 2;
 }
 
 .roster {

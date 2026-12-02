@@ -26,7 +26,10 @@ export default function SessionList({ sessions, onRefresh, onQuickJoin, onJoin }
                     <article className={styles.session} key={session.sessionId}>
                         <div>
                             <strong>{session.sessionId.slice(0, 10)}</strong>
-                            <span>{session.players.length} aboard</span>
+                            <span>
+                                {session.players.filter((player) => player.role.toLowerCase() !== "spectator").length} players ·{" "}
+                                {session.players.filter((player) => player.role.toLowerCase() === "spectator").length} spectators
+                            </span>
                         </div>
                         <button className={styles.joinButton} onClick={() => onJoin(session.sessionId)}>
                             Join

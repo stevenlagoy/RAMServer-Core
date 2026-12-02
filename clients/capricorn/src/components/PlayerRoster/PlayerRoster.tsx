@@ -29,7 +29,6 @@ export default function PlayerRoster({ players, playerId, winnerIds, className =
                         key={player.playerId}
                         variant="roster"
                         displayName={player.displayName}
-                        role={winner ? "Winner" : player.role || "Player"}
                         connected={player.connected}
                         ready={winners ? undefined : player.ready}
                         active={winner}

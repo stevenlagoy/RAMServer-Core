@@ -1,4 +1,5 @@
 import styles from "./PlayingCard.module.scss";
+import type { CSSProperties, DragEvent } from "react";
 
 const cardImages = import.meta.glob("../../assets/cards/*.png", {
     eager: true,
@@ -14,21 +15,33 @@ type Props = {
     symbol?: string;
     selected?: boolean;
     onSelect?: () => void;
+    onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
+    className?: string;
+    style?: CSSProperties;
 };
 
-export default function PlayingCard({ imgSrc, name, symbol, selected = false, onSelect }: Props) {
+export default function PlayingCard({ imgSrc, name, symbol, selected = false, onSelect, onDragStart, className: extraClass, style }: Props) {
     const aliasPath = imgSrc.replace(/^@assets\//, "assets/");
     const resolvedSrc = cardImages[`../../${aliasPath}`] ?? imgSrc;
     const className = [
         styles.playingCard,
         onSelect ? styles.selectable : "",
         selected ? styles.selected : "",
+        extraClass ?? "",
     ].filter(Boolean).join(" ");
 
-    const image = <img src={resolvedSrc} alt={symbol ?? name ?? "Playing card"} title={name} width={cardWidth} height={cardHeight} />;
+    const image = <img src={resolvedSrc} alt={symbol ?? name ?? "Playing card"} title={name} width={cardWidth} height={cardHeight} draggable={false} />;
 
     return onSelect ? (
-        <button type="button" className={className} aria-pressed={selected} onClick={onSelect}>
+        <button
+            type="button"
+            className={className}
+            style={style}
+            aria-pressed={selected}
+            draggable={onDragStart !== undefined}
+            onDragStart={onDragStart}
+            onClick={onSelect}
+        >
             {image}
         </button>
     ) : (

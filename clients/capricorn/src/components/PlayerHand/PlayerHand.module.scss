@@ -3,8 +3,9 @@
 
 .hand {
     position: absolute;
+    height: var(--hand-height, 12rem);
     z-index: 3;
-    bottom: -14px;
+    bottom: 0;
     left: 50%;
     display: flex;
     width: min(96vw, 960px);
@@ -18,6 +19,7 @@
     background-repeat: no-repeat;
     background-size: 100% 100%;
     transform: translateX(-50%);
+    overflow: visible;
 }
 
 .identity {
@@ -39,11 +41,53 @@
 .cards {
     display: flex;
     min-width: 0;
+    height: var(--card-height);
+    flex-wrap: nowrap;
     flex: 1;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    overflow: hidden;
+    overflow: visible;
+
+    > * + * {
+        margin-left: calc(-1 * var(--card-overlap, 0px));
+    }
+}
+
+.arrived {
+    animation: card-arrive 900ms ease-out;
+}
+
+@keyframes card-arrive {
+    0% {
+        transform: scale(2.2);
+        opacity: 0;
+        filter: drop-shadow(0 0 16px #ffd34d);
+    }
+    30% {
+        opacity: 1;
+    }
+    100% {
+        transform: none;
+        filter: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arrived img {
+        animation: none;
+    }
+}
+
+@keyframes card-reveal {
+    from {
+        transform: translateY(-120px) scale(1.4) rotate(-8deg);
+        opacity: 0;
+    }
+    to {
+        transform: none;
+        opacity: 1;
+    }
 }
 
 .message {
@@ -57,6 +101,9 @@
 
 .sendButton {
     @include ui.primary-button;
+    position: absolute;
+    height: 1rem;
+    bottom: calc(100% + 0.5rem);
 }
 
 @media (max-width: 760px) {
