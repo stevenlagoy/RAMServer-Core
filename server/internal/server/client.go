@@ -32,6 +32,7 @@ type Client struct {
 	config        ServerConfig
 	games         *game.Registry
 	sessions      *session.SessionStore
+	players       *identities      // shared by all clients for resuming identities
 	DisplayName   string           // cosmetic label from AuthRequest; never used as identity
 	connected     bool             // true after a successful ConnectRequest
 	authenticated bool             // true after a successful AuthRequest; readLoop rejects session messages while false
@@ -39,7 +40,7 @@ type Client struct {
 }
 
 // Create a new client from the given connection, match, and server configuration
-func NewClient(conn net.Conn, config ServerConfig, games *game.Registry, sessions *session.SessionStore) *Client {
+func NewClient(conn net.Conn, config ServerConfig, games *game.Registry, sessions *session.SessionStore, players *identities) *Client {
 	return &Client{
 		connection: conn,
 		out:        make(chan []byte, config.OutQueueSize),
@@ -47,6 +48,7 @@ func NewClient(conn net.Conn, config ServerConfig, games *game.Registry, session
 		config:     config,
 		games:      games,
 		sessions:   sessions,
+		players:    players,
 	}
 }
 
@@ -96,6 +98,23 @@ func (c *Client) Run(ctx context.Context) {
 	}()
 
 	c.readLoop(connCtx)
+	c.connectionClosed(ctx) // connCtx is already done here
+}
+
+// Holds the player's seat for the grace period, unless a newer connection took over
+func (c *Client) connectionClosed(ctx context.Context) {
+	if !c.authenticated || !c.players.release(c.ID, c) {
+		return
+	}
+	if c.session != nil {
+		c.session.Disconnect(ctx, c.ID, c, c.config.ReconnectGrace)
+	}
+}
+
+// Records the client's session so a resumed connection can find it
+func (c *Client) setSession(s *session.Session) {
+	c.session = s
+	c.players.setSession(c.ID, s)
 }
 
 func (c *Client) readLoop(ctx context.Context) {
@@ -141,7 +160,7 @@ func (c *Client) readLoop(ctx context.Context) {
 					"reason", "action before authentication",
 				)
 			}
-			c.handshake(msg)
+			c.handshake(ctx, msg)
 			continue
 		}
 		c.dispatch(ctx, msg)
@@ -149,7 +168,7 @@ func (c *Client) readLoop(ctx context.Context) {
 }
 
 // Handles one pre-authentication message: ConnectRequest, then AuthRequest
-func (c *Client) handshake(msg transport.ClientMessage) {
+func (c *Client) handshake(ctx context.Context, msg transport.ClientMessage) {
 	switch {
 	case msg.Kind == transport.KindConnect && !c.connected:
 		if !transport.CompatibleVersion(msg.ProtocolVersion) {
@@ -161,25 +180,46 @@ func (c *Client) handshake(msg transport.ClientMessage) {
 		c.connected = true
 		c.Send(transport.EncodeConnectResponse(msg.Sequence, c.connection.RemoteAddr().String()))
 	case msg.Kind == transport.KindAuth && c.connected:
-		if msg.DisplayName == "" {
-			c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeInvalidArgument, "display_name is required")))
+		if msg.PlayerID != "" || msg.ReconnectToken != "" {
+			c.resume(ctx, msg)
 			return
 		}
-		if msg.PlayerID != "" || msg.ReconnectToken != "" {
-			// TODO: resume identities once issued tokens are persisted
-			c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeAuthFailed, "unknown player_id")))
+		if msg.DisplayName == "" {
+			c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeInvalidArgument, "display_name is required")))
 			return
 		}
 		c.ID = newRandomID()
 		c.DisplayName = msg.DisplayName
 		c.authenticated = true
-		// TODO: persist (c.ID, reconnectToken) so a later AuthRequest can resume this identity
 		reconnectToken := newRandomID()
+		c.players.register(c.ID, reconnectToken, c.DisplayName, c)
 		c.Send(transport.EncodeAuthResponse(msg.Sequence, c.ID, reconnectToken, ""))
 	default:
 		c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeInvalidState,
 			"%v not valid before authentication completes", msg.Kind)))
 	}
+}
+
+// Takes back an earlier identity and its seat, if it still has one
+func (c *Client) resume(ctx context.Context, msg transport.ClientMessage) {
+	displayName, previous, s, ok := c.players.resume(msg.PlayerID, msg.ReconnectToken, c)
+	if !ok {
+		c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeAuthFailed,
+			"unknown player_id, or reconnect_token does not match")))
+		return
+	}
+	c.ID = msg.PlayerID
+	c.DisplayName = displayName
+	c.authenticated = true
+	if previous != nil {
+		previous.connection.Close() // the newest authenticated connection wins
+	}
+	if s != nil && s.Resume(ctx, c.ID, msg.ReconnectToken, msg.Sequence, c) == nil {
+		c.session = s // the session already sent the AuthResponse
+		return
+	}
+	c.setSession(nil) // seat is gone
+	c.Send(transport.EncodeAuthResponse(msg.Sequence, c.ID, msg.ReconnectToken, ""))
 }
 
 // Gives writeLoop time to send queued replies, then closes the connection
@@ -217,7 +257,7 @@ func (c *Client) dispatch(ctx context.Context, msg transport.ClientMessage) {
 			return
 		}
 		c.session.Leave(ctx, c.ID)
-		c.session = nil
+		c.setSession(nil)
 		c.Send(transport.EncodeLeaveSessionResponse(msg.Sequence, msg.SessionID))
 	case transport.KindListSessions:
 		c.handleListSessions(ctx, msg)
@@ -299,7 +339,7 @@ func (c *Client) handleJoinSession(ctx context.Context, msg transport.ClientMess
 		for _, s := range c.sessions.List(msg.GameID, true) {
 			err := s.Join(ctx, c.ID, c.DisplayName, msg.Sequence, c)
 			if err == nil {
-				c.session = s
+				c.setSession(s)
 				return
 			}
 			if !errors.Is(err, session.ErrLobbyFull) && !errors.Is(err, session.ErrAlreadyStarted) && !errors.Is(err, session.ErrSessionClosed) {
@@ -321,7 +361,7 @@ func (c *Client) handleJoinSession(ctx context.Context, msg transport.ClientMess
 		c.Send(transport.EncodeError(msg.Sequence, err))
 		return
 	}
-	c.session = s
+	c.setSession(s)
 }
 
 // Creates a session for msg.GameID and joins as the first member. Sessions are public by default
@@ -342,7 +382,7 @@ func (c *Client) createAndJoin(ctx context.Context, msg transport.ClientMessage)
 		c.Send(transport.EncodeError(msg.Sequence, err))
 		return
 	}
-	c.session = s
+	c.setSession(s)
 }
 
 // Replies with public sessions which have a member. If a msg.GameID is given, only sessions for that game

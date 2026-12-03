@@ -13,6 +13,7 @@ import (
 
 func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.Registry) http.Handler {
 	sessions := session.NewSessionStore(ctx)
+	players := newIdentities()
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
@@ -40,7 +41,7 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 		log.Printf("WebSocket client connected: %s", r.RemoteAddr)
 
 		netConn := transport.NewWebSocketNetConn(conn)
-		NewClient(netConn, config, games, sessions).Run(r.Context())
+		NewClient(netConn, config, games, sessions, players).Run(r.Context())
 		log.Printf("WebSocket client disconnected: %s", r.RemoteAddr)
 	})
 
