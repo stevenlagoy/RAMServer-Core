@@ -22,39 +22,38 @@
     filter: drop-shadow(0 10px 7px colors.$paint-shadow);
 }
 
-.net {
-    position: absolute;
-    z-index: -1;
-    top: 50%;
-    left: 50%;
-    width: min(56vw, 54svh, 610px);
-    height: min(56vw, 54svh, 610px);
-    object-fit: cover;
-    opacity: .14;
-    mix-blend-mode: multiply;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-}
-
 .pool {
     position: absolute;
     top: 45%;
     left: 50%;
+    display: grid;
+    place-items: center;
     width: 14rem;
     height: 8rem;
-    display: grid;
-    justify-items: center;
-    gap: 3px;
     transform: translate(-50%, -50%);
     pointer-events: none;
 }
 
 .poolCount {
     position: absolute;
-    top: 100%;
+    z-index: 1;
+    top: calc(100% + 0.75rem);
     left: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin: 0;
+    padding: 8px 14px;
+    border: 2px solid colors.$paper-light;
+    border-radius: 999px;
+    color: colors.$paper-light;
+    background: colors.$card-black;
+    box-shadow: 0 2px 6px colors.$paint-shadow;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
     transform: translateX(-50%);
-    margin-top: 0.25rem;
 }
 
 .announcement {
@@ -112,7 +111,7 @@
 .dialogue {
     position: absolute;
     z-index: 1;
-    bottom: 205px;
+    bottom: calc(18svh + 95px);
     left: 50%;
     width: min(360px, 45vw);
     transform: translateX(-50%);
@@ -131,6 +130,13 @@
     100% { transform: translate(-50%, -50%) scale(1) rotate(0); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .announcement,
+    .catchAnnouncement {
+        animation: none;
+    }
+}
+
 @media (max-width: 760px) {
     .dock {
         width: min(96vw, 82svh, 760px);
@@ -141,7 +147,7 @@
     }
 
     .dialogue {
-        bottom: 200px;
+        bottom: calc(18svh + 80px);
         width: min(82vw, 360px);
     }
 

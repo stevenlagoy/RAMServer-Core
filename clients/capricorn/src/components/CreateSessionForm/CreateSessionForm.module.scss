@@ -4,13 +4,12 @@
 .panel {
     @include ui.panel;
     min-height: 340px;
-    padding: clamp(20px, 3vw, 34px);
 }
 
 .panel h2 {
     margin: 0;
     color: colors.$card-black;
-    font: 400 30px/1.1 JqkasWild, Georgia, serif;
+    font: 400 30px/1.1 JqkasWild;
 }
 
 .description {

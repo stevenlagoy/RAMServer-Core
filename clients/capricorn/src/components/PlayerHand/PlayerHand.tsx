@@ -6,9 +6,7 @@ import { cardForId, responseCardIds, sortCardIdsByRank } from "../../utils/gameH
 import styles from "./PlayerHand.module.scss";
 
 type Props = {
-    displayName: string;
     hand?: number[];
-    books: number[];
     version: number;
     active: boolean;
     responseAction?: LegalActionSpec;
@@ -18,9 +16,7 @@ type Props = {
 };
 
 export default function PlayerHand({
-    displayName,
     hand,
-    books,
     version,
     active,
     responseAction,
@@ -37,12 +33,8 @@ export default function PlayerHand({
 
     return (
         <section className={`${styles.hand} ${active ? styles.active : ""}`} style={{ backgroundImage: `url(${woodRectangle})` }}>
-            <div className={styles.identity}>
-                <strong>{displayName}</strong>
-                <span>{books.length} {books.length === 1 ? "book" : "books"}</span>
-            </div>
             <div className={styles.cards}>
-                {hand?.length ? hand.map((id, index) => {
+                {hand?.length ? sortCardIdsByRank(hand).map((id, index) => {
                     const card = cardForId(id);
                     if (!card) return null;
 
@@ -51,7 +43,10 @@ export default function PlayerHand({
                     return (
                         <PlayingCard
                             key={id}
-                            className={arrivedIds.has(id) ? styles.arrived : undefined}
+                            className={[
+                                selectable ? styles.requestedCard : "",
+                                arrivedIds.has(id) ? styles.arrived : "",
+                            ].filter(Boolean).join(" ")}
                             imgSrc={card.imgSrc}
                             name={card.name}
                             symbol={card.symbol}
@@ -70,14 +65,14 @@ export default function PlayerHand({
                     </span>
                 )}
             </div>
-            {responseAction && (
+            {responseAction && requestedCardIds.length > 0 && (
                 <button
                     className={styles.sendButton}
                     disabled={!canRespond}
                     onClick={onRespond}
                 >
                     {requestedCardIds.length === 0
-                        ? "Say \"Go Fish!\""
+                        ? "Tell them to Go Fish"
                         : `Send ${requestedCardIds.length} ${requestedCardIds.length === 1 ? "card" : "cards"}`}
                 </button>
             )}

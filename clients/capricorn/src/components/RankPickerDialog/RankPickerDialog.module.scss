@@ -18,14 +18,13 @@
     width: min(360px, 100%);
     gap: 12px;
     box-sizing: border-box;
-    padding: 30px;
     color: colors.$card-black;
 }
 
 .dialog h2 {
     margin: 0 34px 4px 0;
     color: colors.$card-black;
-    font: 400 28px/1.1 JqkasWild, Georgia, serif;
+    font: 400 28px/1.1 JqkasWild;
 }
 
 .dialog label {

@@ -20,38 +20,34 @@
     gap: 10px;
 }
 
+.headerDetails {
+    flex-wrap: wrap;
+}
+
+.turnFlag,
+.joinToken,
+.spectatorCount,
+.selfSummary {
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 8px 18px;
+    border: 0;
+    color: colors.$card-black;
+    background: url("@assets/splotch.png") center / 100% 100% no-repeat;
+}
+
 .turnFlag {
     display: flex;
-    min-height: 40px;
     align-items: center;
     gap: 9px;
-    box-sizing: border-box;
-    padding: 8px 13px;
-    border: 2px solid colors.$card-black;
-    color: colors.$paper-light;
-    background: colors.$card-black;
     font-size: 14px;
     font-weight: 700;
 }
 
-.turnDot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: colors.$card-red;
-    box-shadow: 0 0 0 3px rgba(colors.$card-red, .25);
-}
-
 .joinToken {
     display: flex;
-    min-height: 40px;
     align-items: center;
     gap: 9px;
-    box-sizing: border-box;
-    padding: 6px 12px;
-    border: 2px solid colors.$card-red;
-    color: colors.$paper-light;
-    background: colors.$card-red;
     font-size: 12px;
     font-weight: 700;
 }
@@ -59,9 +55,31 @@
 .joinToken strong {
     max-width: min(30vw, 260px);
     overflow: hidden;
-    font-family: Georgia, "Times New Roman", serif;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.selfSummary {
+    display: grid;
+    align-content: center;
+    gap: 1px;
+    font-size: 15px;
+    line-height: 1.2;
+}
+
+.selfSummary strong {
+    font-size: 16px;
+}
+
+.selfSummary span {
+    font-size: 12px;
+}
+
+.spectatorCount {
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 700;
 }
 
 .toolbar {
@@ -79,7 +97,7 @@
 .actions {
     position: absolute;
     z-index: 4;
-    bottom: 150px;
+    bottom: calc(18svh + 18px);
     left: 50%;
     display: flex;
     align-items: center;
@@ -92,15 +110,25 @@
 }
 
 .error {
-    @include ui.error-message;
     display: block;
-    min-height: 1.5em;
     position: absolute;
     z-index: 6;
-    top: 62px;
-    left: 18px;
-    padding: 6px 10px;
+    top: 64px;
+    left: 50%;
+    width: max-content;
+    max-width: min(90vw, 620px);
+    box-sizing: border-box;
+    padding: 8px 14px;
+    border: 1px solid colors.$card-red;
+    border-radius: 4px;
+    color: colors.$card-red;
     background: colors.$paper-light;
+    box-shadow: 0 2px 8px colors.$paint-shadow;
+    font-size: 13px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    text-align: center;
+    transform: translateX(-50%);
 }
 
 @media (max-width: 760px) {
@@ -123,13 +151,18 @@
     }
 
     .turnFlag,
-    .joinToken {
+    .joinToken,
+    .spectatorCount,
+    .selfSummary {
         min-height: 34px;
         padding: 5px 8px;
         font-size: 11px;
     }
 
     .joinToken strong { max-width: 34vw; }
+    .selfSummary { font-size: 13px; }
+    .selfSummary strong { font-size: 14px; }
+    .selfSummary span { font-size: 10px; }
 
     .toolbar button {
         min-height: 34px;
@@ -138,7 +171,7 @@
     }
 
     .actions {
-        bottom: 128px;
+        bottom: calc(18svh + 18px);
         gap: 7px;
     }
 
@@ -146,5 +179,9 @@
         min-height: 37px;
         padding: 0 10px;
         font-size: 12px;
+    }
+
+    .error {
+        top: 176px;
     }
 }

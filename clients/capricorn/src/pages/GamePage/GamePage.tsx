@@ -57,16 +57,6 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
     }
 
     function selectTarget(playerId: string) {
-        if (import.meta.env.DEV && playerId) {
-            console.debug("target selected", {
-                playerId,
-                seatOrder: snapshot.seatOrder,
-                expectedOrder: snapshot.seatOrder.indexOf(playerId),
-                askTargetsInLegalActions: [...new Set(
-                    actionsOfType(legalActions, ActionType.Ask).map((action) => action.payload[2]),
-                )],
-            });
-        }
         setTargetSelection({ version: snapshot.version, playerId });
     }
 
@@ -93,9 +83,12 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
         <main className={styles.page} style={{ backgroundImage: `url(${background})` }}>
             <GameActions
                 snapshot={snapshot}
+                playerName={displayName}
+                bookCount={gameView?.self.books.length ?? 0}
                 isMyTurn={isMyTurn}
                 targetPlayerId={targetPlayerId}
                 legalActions={legalActions}
+                responseAction={responseAction}
                 error={error}
                 onTargetSelect={selectTarget}
                 onLeave={onLeave}
@@ -113,9 +106,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
                 onDropCard={dropResponseCard}
             />
             <PlayerHand
-                displayName={displayName}
                 hand={gameView?.hand}
-                books={gameView?.self.books ?? []}
                 version={snapshot.version}
                 active={isMyTurn}
                 responseAction={responseAction}

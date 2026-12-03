@@ -52,17 +52,23 @@ describe("askActionsForTarget", () => {
 
     it.each(["b", "c", "d"])("sends the request to %s", (target) => {
         const snapshot = snapshotOf(ids.map((id) => player(id)), ids);
-        const actions = askActionsForTarget(legal, snapshot.seatOrder, target);
+        const actions = askActionsForTarget(legal, snapshot.seatOrder, target, "a");
         expect(actions).toHaveLength(2);
         for (const action of actions) {
             expect(snapshot.seatOrder[action.payload[2]]).toBe(target);
         }
     });
 
+    it("maps the selected seat relative to the acting player's legal-action order", () => {
+        const actions = askActionsForTarget(legal, ids, "d", "c");
+        expect(actions).toHaveLength(2);
+        expect(actions.every((action) => action.payload[2] === 1)).toBe(true);
+    });
+
     it("ignores spectators when mapping seats", () => {
         const snapshot = snapshotOf([player("s", "spectator"), ...ids.map((id) => player(id))], ["s", ...ids]);
         expect(snapshot.seatOrder).toEqual(ids);
-        expect(askActionsForTarget(legal, snapshot.seatOrder, "d")).toHaveLength(2);
+        expect(askActionsForTarget(legal, snapshot.seatOrder, "d", "a")).toHaveLength(2);
     });
 });
 
@@ -74,7 +80,7 @@ describe("describeInstruction", () => {
         expect(describeInstruction([{ payload: encodeTopUp(0, 5) }], ctx)).toContain("pool");
         // cards 7 and 20 are both sevens
         expect(describeInstruction([{ payload: encodeSend(1, 0, [7, 20]) }], ctx))
-            .toBe("Return your sevens to Maya (2 cards). Select them or drag each one to their seat.");
+            .toBe("Return your sevens to Maya (2 cards). Select them or drag each one to Maya.");
     });
 
     it("is empty when it is not our turn or nothing is legal", () => {

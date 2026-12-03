@@ -27,10 +27,22 @@ export function askActionsForTarget<T extends HasPayload>(
     actions: T[],
     seatOrder: string[],
     targetPlayerId: string,
+    currentPlayerId: string,
 ): T[] {
-    const targetOrder = seatOrder.indexOf(targetPlayerId);
-    if (targetOrder < 0) return [];
-    return actionsOfType(actions, ActionType.Ask).filter((action) => action.payload[2] === targetOrder);
+    const askActions = actionsOfType(actions, ActionType.Ask);
+    const targetSeat = seatOrder.indexOf(targetPlayerId);
+    const currentSeat = seatOrder.indexOf(currentPlayerId);
+    const currentOrder = askActions[0]?.payload[1];
+    if (
+        targetSeat < 0 ||
+        currentSeat < 0 ||
+        currentOrder === undefined ||
+        currentOrder >= seatOrder.length
+    ) return [];
+
+    // Legal-action order is anchored to the active player, not necessarily seatOrder[0].
+    const targetOrder = (targetSeat - currentSeat + currentOrder + seatOrder.length) % seatOrder.length;
+    return askActions.filter((action) => action.payload[2] === targetOrder);
 }
 
 export type InstructionContext = {

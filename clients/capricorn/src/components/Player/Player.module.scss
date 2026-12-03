@@ -7,14 +7,14 @@
     box-sizing: border-box;
     border: 2px solid transparent;
     color: inherit;
-    font-family: Georgia, "Times New Roman", serif;
 }
 
 .seat {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 136px;
+    width: 176px;
+    --seat-radius: min(40vw, 44svh, 470px);
     padding: 5px;
     border-radius: 5px;
     background: rgba(colors.$paper-light, .24);
@@ -60,8 +60,8 @@
 }
 
 .avatar {
-    width: 82px;
-    height: 90px;
+    width: 108px;
+    height: 116px;
     object-fit: contain;
 }
 
@@ -71,11 +71,6 @@
 
 .dragOver .avatar {
     filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 16px #ffd34d);
-}
-
-.dropHint {
-    position: relative;
-    z-index: 2;
 }
 
 @keyframes drop-pulse {
@@ -122,8 +117,10 @@
 }
 
 .bookCount {
-    position: relative;
-    z-index: 2;
+    color: colors.$paper-light;
+    font-size: 11px;
+    font-weight: 700;
+    text-shadow: 0 1px 3px colors.$card-black;
 }
 
 .roster {
@@ -187,13 +184,13 @@
 
 @media (max-width: 760px) {
     .seat {
-        width: 94px;
-        --seat-radius: min(34vw, 30svh, 210px);
+        width: 112px;
+        --seat-radius: min(40vw, 34svh, 230px);
     }
 
     .seat .avatar {
-        width: 58px;
-        height: 65px;
+        width: 72px;
+        height: 78px;
     }
 
     .seat .name {

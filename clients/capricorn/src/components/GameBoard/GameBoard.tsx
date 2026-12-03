@@ -1,5 +1,4 @@
 import dock from "@assets/dock.png";
-import net from "@assets/net.png";
 import Player from "../Player";
 import PlayingCard from "../PlayingCard";
 import TextBox from "../TextBox";
@@ -62,7 +61,7 @@ export default function GameBoard({
     return (
         <section className={styles.board} aria-label="Go Fish game table">
             <img className={styles.dock} src={dock} alt="" draggable={false} />
-            {players.map(({ player, order, angle, cardCount, bookCount }) => (
+            {players.map(({ player, angle, cardCount, bookCount }) => (
                 <Player
                     key={player.playerId}
                     variant="seat"
@@ -80,7 +79,7 @@ export default function GameBoard({
             ))}
             {view && (
                 <div className={styles.pool} role="status" aria-label={`${view.poolSize} cards left in the pool`}>
-                    <span className={styles.poolCount}>{view.poolSize}</span>
+                    <span className={styles.poolCount}>{view.poolSize} cards left</span>
                 </div>
             )}
             {visibleAnnouncement && (

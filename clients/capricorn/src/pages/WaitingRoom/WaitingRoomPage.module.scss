@@ -31,7 +31,6 @@
     max-height: calc(100svh - 130px);
     overflow: hidden;
     margin: auto;
-    padding: clamp(22px, 4vw, 42px);
 }
 
 .rosterHeader {
@@ -44,7 +43,7 @@
 .rosterHeader h2 {
     margin: 0;
     color: colors.$card-black;
-    font: 400 30px/1.1 JqkasWild, Georgia, serif;
+    font: 400 30px/1.1 JqkasWild;
 }
 
 .rosterHeader > span {
@@ -66,7 +65,6 @@
 @media (max-width: 760px) {
     .room {
         max-height: calc(100svh - 100px);
-        padding: 18px 22px;
     }
 }
 

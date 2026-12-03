@@ -20,19 +20,18 @@
     max-height: calc(100svh - 36px);
     overflow: hidden;
     box-sizing: border-box;
-    padding: clamp(24px, 5vw, 48px);
 }
 
 .result h1 {
     margin: 8px 0;
     color: colors.$card-black;
-    font: 400 clamp(38px, 6vw, 58px)/.98 JqkasWild, Georgia, serif;
+    font: 400 clamp(38px, 6vw, 58px)/.98 JqkasWild;
 }
 
 .result h2 {
     margin: 20px 0 8px;
     color: colors.$card-red;
-    font: 400 28px/1.1 JqkasWild, Georgia, serif;
+    font: 400 28px/1.1 JqkasWild;
 }
 
 .summary {

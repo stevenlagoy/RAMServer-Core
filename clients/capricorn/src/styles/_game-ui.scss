@@ -62,13 +62,18 @@
 @mixin title {
     margin: 0;
     color: colors.$card-black;
-    font: 400 42px/.98 JqkasWild, Georgia, serif;
+    font: 400 42px/.98 JqkasWild;
 }
 
 @mixin panel {
     border: 22px solid transparent;
     border-image: url("@assets/splotch2.png") 75 48 96 67 fill / 75px 48px 96px 67px;
     padding: 75px 48px 96px 67px;
+
+    @media (max-width: 760px) {
+        border-image-width: 46px 32px 58px 42px;
+        padding: 46px 32px 58px 42px;
+    }
 }
 
 @mixin button-base {

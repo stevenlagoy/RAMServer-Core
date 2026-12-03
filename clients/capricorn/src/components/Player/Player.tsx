@@ -63,7 +63,6 @@ export default function Player({
                     {ready ? "Ready" : "Not ready"}
                 </span>
             )}
-            {dropTarget && <span className={styles.dropHint}>Drop cards here</span>}
         </>
     );
 
@@ -73,7 +72,7 @@ export default function Player({
                 type="button"
                 className={`${className} ${dropTarget ? styles.dropTarget : ""} ${dragOver ? styles.dragOver : ""}`}
                 style={style}
-                onClick={() => onSelect && console.log(`clicked ${displayName}`)}
+                onClick={onSelect}
                 disabled={disabled || (!onSelect && !dropTarget)}
                 onDragOver={dropTarget ? (event) => event.preventDefault() : undefined}
                 onDragEnter={dropTarget ? () => setDragOver(true) : undefined}

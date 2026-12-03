@@ -6,7 +6,6 @@
     position: relative;
     overflow: hidden;
     min-height: 340px;
-    padding: clamp(20px, 3vw, 34px);
 }
 
 .panel::after {
@@ -15,7 +14,6 @@
     right: 12px;
     width: 112px;
     height: 112px;
-    background: url("@assets/net.png") center / contain no-repeat;
     content: "";
     opacity: .14;
     pointer-events: none;
@@ -33,7 +31,7 @@
 .heading h2 {
     margin: 0;
     color: colors.$card-black;
-    font: 400 30px/1.1 JqkasWild, Georgia, serif;
+    font: 400 30px/1.1 JqkasWild;
 }
 
 .refreshButton {
@@ -51,7 +49,6 @@
     position: relative;
     z-index: 1;
     min-height: 145px;
-    margin: 20px 0 12px;
 }
 
 .session {
@@ -97,7 +94,6 @@
 @media (max-width: 760px) {
     .panel {
         min-height: 0;
-        padding: 14px 18px;
     }
 
     .list {
