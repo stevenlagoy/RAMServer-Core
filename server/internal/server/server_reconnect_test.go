@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	pb "github.com/stevenlagoy/ramserver-core/server/gen/ramserver/v1"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -47,7 +48,8 @@ func expectClosed(t *testing.T, conn net.Conn, r *bufio.Reader) {
 		if err == nil {
 			continue // messages queued before the close
 		}
-		if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) {
+		var closeErr *websocket.CloseError
+		if !errors.Is(err, io.EOF) && !errors.Is(err, syscall.ECONNRESET) && !errors.As(err, &closeErr) {
 			t.Fatalf("expected the server to close the connection, got %v", err)
 		}
 		return
@@ -68,8 +70,10 @@ func startPair(t *testing.T, addr string) (sessionID, aliceID, aliceToken string
 
 // A dropped player is shown disconnected and keeps their seat
 func TestDisconnectKeepsSeat(t *testing.T) {
-	addr, stopServer := startTestServer(t, testConfig())
-	defer stopServer()
+	forEachTransport(t, testConfig(), testDisconnectKeepsSeat)
+}
+
+func testDisconnectKeepsSeat(t *testing.T, addr string) {
 	sessionID, aliceID, _, alice, bob, bobR, _ := startPair(t, addr)
 
 	alice.Close()
@@ -94,8 +98,10 @@ func TestDisconnectKeepsSeat(t *testing.T) {
 
 // Resuming in time returns the player to their seat
 func TestResumeIntoSession(t *testing.T) {
-	addr, stopServer := startTestServer(t, testConfig())
-	defer stopServer()
+	forEachTransport(t, testConfig(), testResumeIntoSession)
+}
+
+func testResumeIntoSession(t *testing.T, addr string) {
 	sessionID, aliceID, aliceToken, alice, bob, bobR, _ := startPair(t, addr)
 	alice.Close()
 	expectConnected(t, expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING), aliceID, false)
@@ -125,8 +131,10 @@ func TestResumeIntoSession(t *testing.T) {
 
 // Resuming needs a known player_id and its matching token
 func TestResumeRejectsWrongCredentials(t *testing.T) {
-	addr, stopServer := startTestServer(t, testConfig())
-	defer stopServer()
+	forEachTransport(t, testConfig(), testResumeRejectsWrongCredentials)
+}
+
+func testResumeRejectsWrongCredentials(t *testing.T, addr string) {
 	_, _, aliceID, aliceToken := authenticateWithToken(t, addr, "Alice")
 	_, _, _, bobToken := authenticateWithToken(t, addr, "Bob")
 
@@ -149,8 +157,10 @@ func TestResumeRejectsWrongCredentials(t *testing.T) {
 
 // Resuming closes the old connection without marking the player disconnected
 func TestResumeClosesOlderConnection(t *testing.T) {
-	addr, stopServer := startTestServer(t, testConfig())
-	defer stopServer()
+	forEachTransport(t, testConfig(), testResumeClosesOlderConnection)
+}
+
+func testResumeClosesOlderConnection(t *testing.T, addr string) {
 	sessionID, aliceID, aliceToken, alice, bob, bobR, _ := startPair(t, addr)
 	oldR := bufio.NewReader(alice)
 
@@ -172,8 +182,10 @@ func TestResumeClosesOlderConnection(t *testing.T) {
 func TestUnresumedPlayerIsRemovedAfterGrace(t *testing.T) {
 	cfg := testConfig()
 	cfg.ReconnectGrace = 100 * time.Millisecond
-	addr, stopServer := startTestServer(t, cfg)
-	defer stopServer()
+	forEachTransport(t, cfg, testUnresumedPlayerIsRemovedAfterGrace)
+}
+
+func testUnresumedPlayerIsRemovedAfterGrace(t *testing.T, addr string) {
 	sessionID, aliceID, aliceToken, alice, bob, bobR, bobID := startPair(t, addr)
 	aliceR := bufio.NewReader(alice)
 	sendMessage(t, alice, readyRequest(4, sessionID, true))
@@ -208,8 +220,10 @@ func TestUnresumedPlayerIsRemovedAfterGrace(t *testing.T) {
 func TestSessionRemovedWhenLastPlayerDoesNotResume(t *testing.T) {
 	cfg := testConfig()
 	cfg.ReconnectGrace = 50 * time.Millisecond
-	addr, stopServer := startTestServer(t, cfg)
-	defer stopServer()
+	forEachTransport(t, cfg, testSessionRemovedWhenLastPlayerDoesNotResume)
+}
+
+func testSessionRemovedWhenLastPlayerDoesNotResume(t *testing.T, addr string) {
 	alice, aliceR, _ := authenticate(t, addr, "Alice")
 	sessionID := createSession(t, alice, aliceR, 3)
 	alice.Close()
