@@ -81,13 +81,13 @@ jobs:
         working-directory: .
       - name: Build server and load generator
         run: |
-          go build -o ramserver ./cmd/ramserver
+          go build -o ramserver-bin ./cmd/ramserver
           go build -o loadtest ./cmd/loadtest
       - name: Start server and run load test
         shell: bash
         run: |
           set -euo pipefail
-          PORT=8080 ./ramserver > server.log 2>&1 &
+          PORT=8080 ./ramserver-bin > server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
 
