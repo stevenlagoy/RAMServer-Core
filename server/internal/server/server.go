@@ -43,7 +43,7 @@ func DefaultConfig() ServerConfig {
 		PingInterval:        10 * time.Second, // Keep under ReadTimeout
 		OutQueueSize:        32,               // Messages queued per client before it's dropped as too slow
 		MaxConnectionsOneIP: 4,
-		ReconnectGrace:      60 * time.Second,
+		ReconnectGrace:      15 * time.Second,
 	}
 }
 
