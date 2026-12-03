@@ -721,7 +721,7 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 	}
 }
 
-// connectedIn reports whether id is in the session's roster, and whether it is shown as connected
+// connectedIn reports whether id is a member and whether it's connected
 func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (member, connected bool) {
 	t.Helper()
 	info, ok := s.Info(ctx)
@@ -736,8 +736,7 @@ func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (memb
 	return false, false
 }
 
-// Resuming ends the grace period, so the player isn't removed when it would have ended, even
-// if they disconnect again before then and start a longer one
+// Resuming cancels the earlier grace timer
 func TestResumeCancelsGracePeriod(t *testing.T) {
 	s, ctx := startSession(t, &StubGame.StubGame{})
 	a := newFakeSender()
@@ -762,14 +761,14 @@ func TestResumeCancelsGracePeriod(t *testing.T) {
 		t.Fatalf("expected the current state next, unsolicited, got %v", state)
 	}
 
-	s.Disconnect(ctx, "a", resumed, time.Minute) // disconnected again, with a long grace period this time
-	time.Sleep(150 * time.Millisecond)           // well past the first grace period
+	s.Disconnect(ctx, "a", resumed, time.Minute)
+	time.Sleep(150 * time.Millisecond) // past the first grace period
 	if member, connected := connectedIn(t, s, ctx, "a"); !member || connected {
 		t.Fatalf("after disconnecting again: member = %v, connected = %v; want a member shown disconnected", member, connected)
 	}
 }
 
-// Once a player has resumed on a new connection, the old connection closing doesn't disconnect them
+// A replaced connection closing doesn't disconnect the player
 func TestDisconnectFromReplacedConnectionIsIgnored(t *testing.T) {
 	s, ctx := startSession(t, &StubGame.StubGame{})
 	old := newFakeSender()
@@ -793,5 +792,20 @@ func TestResumeWithoutSeatFails(t *testing.T) {
 	s, ctx := startSession(t, &StubGame.StubGame{})
 	if err := s.Resume(ctx, "nobody", "token", 1, newFakeSender()); !errors.Is(err, ErrNotInSession) {
 		t.Fatalf("err = %v, want ErrNotInSession", err)
+	}
+}
+
+// A spectator whose grace period ends is removed without ending the match
+func TestSpectatorExpiryKeepsMatchRunning(t *testing.T) {
+	s, ctx := startSession(t, &spectatorGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b")
+
+	s.Disconnect(ctx, "b", senders["b"], time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if member, _ := connectedIn(t, s, ctx, "b"); member {
+		t.Fatal("spectator b should have been removed")
+	}
+	if info, _ := s.Info(ctx); info.Status != transport.StatusInProgress {
+		t.Fatalf("status = %v, want the match still in progress", info.Status)
 	}
 }

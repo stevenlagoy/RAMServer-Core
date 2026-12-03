@@ -32,7 +32,7 @@ type Client struct {
 	config        ServerConfig
 	games         *game.Registry
 	sessions      *session.SessionStore
-	players       *identities      // shared by every client, so a new connection can resume an identity
+	players       *identities      // shared by all clients for resuming identities
 	DisplayName   string           // cosmetic label from AuthRequest; never used as identity
 	connected     bool             // true after a successful ConnectRequest
 	authenticated bool             // true after a successful AuthRequest; readLoop rejects session messages while false
@@ -98,11 +98,10 @@ func (c *Client) Run(ctx context.Context) {
 	}()
 
 	c.readLoop(connCtx)
-	c.connectionClosed(ctx) // ctx, not connCtx, which ends with this connection
+	c.connectionClosed(ctx) // connCtx is already done here
 }
 
-// Holds the player's seat for the reconnect grace period when their connection closes without leaving.
-// Does nothing before authentication, or once a newer connection has resumed the player's identity
+// Holds the player's seat for the grace period, unless a newer connection took over
 func (c *Client) connectionClosed(ctx context.Context) {
 	if !c.authenticated || !c.players.release(c.ID, c) {
 		return
@@ -112,7 +111,7 @@ func (c *Client) connectionClosed(ctx context.Context) {
 	}
 }
 
-// Records the session this client is in, or nil after leaving, so a resumed connection can find it
+// Records the client's session so a resumed connection can find it
 func (c *Client) setSession(s *session.Session) {
 	c.session = s
 	c.players.setSession(c.ID, s)
@@ -201,8 +200,7 @@ func (c *Client) handshake(ctx context.Context, msg transport.ClientMessage) {
 	}
 }
 
-// Resumes an identity issued earlier from its player_id and reconnect_token, taking back its seat
-// if it still has one. The display name stays the one the identity was created with
+// Takes back an earlier identity and its seat, if it still has one
 func (c *Client) resume(ctx context.Context, msg transport.ClientMessage) {
 	displayName, previous, s, ok := c.players.resume(msg.PlayerID, msg.ReconnectToken, c)
 	if !ok {
@@ -217,10 +215,10 @@ func (c *Client) resume(ctx context.Context, msg transport.ClientMessage) {
 		previous.connection.Close() // the newest authenticated connection wins
 	}
 	if s != nil && s.Resume(ctx, c.ID, msg.ReconnectToken, msg.Sequence, c) == nil {
-		c.session = s // the session has sent the AuthResponse and then the current StateUpdate
+		c.session = s // the session already sent the AuthResponse
 		return
 	}
-	c.setSession(nil) // their seat is gone: the grace period ended, or they left
+	c.setSession(nil) // seat is gone
 	c.Send(transport.EncodeAuthResponse(msg.Sequence, c.ID, msg.ReconnectToken, ""))
 }
 

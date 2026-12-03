@@ -29,7 +29,7 @@ type ServerConfig struct {
 	PingInterval        time.Duration // Interval between keep-alive pings sent to a connection
 	OutQueueSize        int           // Number of messages which can be in flight to a client at once: exceeding this will cause the client to be dropped
 	MaxConnectionsOneIP int32         // Maximum connections allowed from the same IP address
-	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat in a session before being removed
+	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat
 }
 
 // Get the default configuration for a medium-size server
@@ -43,7 +43,7 @@ func DefaultConfig() ServerConfig {
 		PingInterval:        10 * time.Second, // Keep under ReadTimeout
 		OutQueueSize:        32,               // Messages queued per client before it's dropped as too slow
 		MaxConnectionsOneIP: 4,
-		ReconnectGrace:      60 * time.Second, // Time to reconnect after a dropped connection before losing the seat
+		ReconnectGrace:      60 * time.Second,
 	}
 }
 

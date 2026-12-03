@@ -30,10 +30,10 @@ type Member struct {
 	Sender      Sender
 	Role        game.Role
 	Ready       bool
-	Connected   bool // false while the member's connection is down and their seat is held for them to resume
+	Connected   bool // false while their seat is held for a reconnect
 
-	graceGen   uint64      // bumped by every disconnect, so an expiry from an earlier disconnect is ignored
-	graceTimer *time.Timer // removes the member when their grace period ends; nil while connected
+	graceGen   uint64      // bumped on each disconnect so stale expiries are ignored
+	graceTimer *time.Timer // removes the member when the grace period ends
 }
 
 // One completed round for Session history and leaderboards
@@ -43,7 +43,7 @@ type MatchResult struct {
 	EndReason transport.MatchEndReason
 }
 
-// TerminationReason for a match ended because a player did not resume within their grace period
+// Reason for a match ended by a player who didn't reconnect in time
 const disconnectTermination game.TerminationReason = "DISCONNECT"
 
 // Sole actor for everything that happens within: Run goroutine owns members,
@@ -121,19 +121,19 @@ type sessionMsg struct {
 
 type disconnectMsg struct {
 	clientID string
-	sender   Sender // the connection that closed; ignored if the member has since resumed on another
+	sender   Sender // the connection that closed
 	grace    time.Duration
 }
 type resumeMsg struct {
 	clientID       string
-	reconnectToken string // echoed in the AuthResponse the session sends
-	seq            uint64 // the AuthRequest's sequence, echoed on the AuthResponse
+	reconnectToken string
+	seq            uint64 // AuthRequest sequence to reply to
 	sender         Sender
 	reply          chan error
 }
 type expireMsg struct {
 	clientID string
-	gen      uint64 // the member's graceGen when the grace period started
+	gen      uint64 // graceGen when the timer started
 }
 
 type submitMsg struct {
@@ -345,17 +345,12 @@ func (s *Session) GenerateJoinToken(ctx context.Context, clientID string, seq ui
 	return err
 }
 
-// Marks clientID as disconnected and holds their seat for grace. If they don't resume in time, they are removed
-// as if they had left, ending any running match. Ignored unless sender is still the member's connection, so a
-// connection that was replaced when its player resumed elsewhere can't disconnect them
+// Holds clientID's seat for grace, then removes them if they haven't resumed
 func (s *Session) Disconnect(ctx context.Context, clientID string, sender Sender, grace time.Duration) {
 	s.send(ctx, sessionMsg{disconnect: &disconnectMsg{clientID: clientID, sender: sender, grace: grace}})
 }
 
-// Moves clientID's seat to a new connection after they authenticated again with their reconnect token. On
-// success the session itself sends sender the AuthResponse to seq, naming this session, followed by the
-// session's current StateUpdate, so the two always arrive in that order. Returns ErrNotInSession if
-// clientID no longer has a seat here, in which case the caller sends the AuthResponse itself
+// Moves clientID's seat to sender and sends it the AuthResponse, then the current state
 func (s *Session) Resume(ctx context.Context, clientID, reconnectToken string, seq uint64, sender Sender) error {
 	reply := make(chan error, 1)
 	if !s.send(ctx, sessionMsg{resume: &resumeMsg{clientID: clientID, reconnectToken: reconnectToken, seq: seq, sender: sender, reply: reply}}) {
@@ -525,7 +520,6 @@ func (s *Session) handleDisconnect(d *disconnectMsg) {
 	m.graceGen++
 	gen := m.graceGen
 	m.graceTimer = time.AfterFunc(d.grace, func() {
-		// Runs on its own goroutine; send gives up if the Session has stopped by then
 		s.send(context.Background(), sessionMsg{expire: &expireMsg{clientID: d.clientID, gen: gen}})
 	})
 	s.stateVersion++
@@ -535,18 +529,18 @@ func (s *Session) handleDisconnect(d *disconnectMsg) {
 func (s *Session) handleResume(r *resumeMsg) {
 	m, ok := s.members[r.clientID]
 	if !ok {
-		r.reply <- ErrNotInSession // their grace period ended, or they left
+		r.reply <- ErrNotInSession
 		return
 	}
 	if m.graceTimer != nil {
-		m.graceTimer.Stop() // an expiry already on its way is ignored, since the member is connected again
+		m.graceTimer.Stop()
 		m.graceTimer = nil
 	}
 	m.Sender = r.sender
 	m.Connected = true
 	s.stateVersion++
 	r.reply <- nil
-	// Sent from here, before the broadcast, so the AuthResponse always arrives before any StateUpdate
+	// Sent here so the AuthResponse arrives before any StateUpdate
 	r.sender.Send(transport.EncodeAuthResponse(r.seq, r.clientID, r.reconnectToken, s.ID))
 	s.broadcastUnsolicitedState()
 }
@@ -554,16 +548,15 @@ func (s *Session) handleResume(r *resumeMsg) {
 func (s *Session) handleExpire(e *expireMsg) {
 	m, ok := s.members[e.clientID]
 	if !ok || m.Connected || m.graceGen != e.gen {
-		return // left, resumed, or disconnected again since this grace period started
+		return // stale: left, resumed, or disconnected again
 	}
-	if s.current != nil {
+	if s.current != nil && m.Role == game.RolePlayer {
 		s.endMatchOnDisconnect(e.clientID)
 	}
 	s.removeMember(e.clientID)
 }
 
-// Ends the running match because clientID did not resume in time. Games can't yet choose the winner of an
-// abandoned match, so every other player still in the session wins
+// Ends the match with every other player as the winner
 func (s *Session) endMatchOnDisconnect(clientID string) {
 	var winners []string
 	for _, id := range s.current.RosterOrder {
@@ -574,7 +567,7 @@ func (s *Session) endMatchOnDisconnect(clientID string) {
 	s.endMatch(game.Result{WinnerIDs: winners, Reason: disconnectTermination}, transport.EndDisconnect)
 }
 
-// Removes clientID from the lobby. When the last member is gone, the Session removes itself from its store and stops
+// Removes clientID; the Session stops once it's empty
 func (s *Session) removeMember(clientID string) {
 	m, exists := s.members[clientID]
 	if !exists {
@@ -803,8 +796,7 @@ func (s *Session) broadcastUnsolicitedState() {
 	s.broadcastState("", 0)
 }
 
-// Sends each connected member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited.
-// A resuming member is sent the current state when they resume, so disconnected members are skipped
+// Sends each connected member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited
 func (s *Session) broadcastState(requesterID string, seq uint64) {
 	for id, m := range s.members {
 		if !m.Connected {

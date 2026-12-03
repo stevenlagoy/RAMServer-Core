@@ -30,7 +30,7 @@ func testConfig() ServerConfig {
 		PingInterval:        50 * time.Millisecond,
 		OutQueueSize:        8,
 		MaxConnectionsOneIP: 8,
-		ReconnectGrace:      time.Minute, // longer than any test; the grace period tests set their own
+		ReconnectGrace:      time.Minute, // expiry tests set their own
 	}
 }
 
@@ -892,7 +892,7 @@ func TestSessionOutlivesItsCreator(t *testing.T) {
 	expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS)
 
 	alice.Close()
-	// Bob is told Alice disconnected, which also shows the server has cancelled her connection context
+	// Bob seeing Alice disconnect means her context was cancelled
 	if alice := expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS).GetPlayers()[0]; alice.GetConnected() {
 		t.Fatalf("expected Alice to be shown disconnected, got %v", alice)
 	}

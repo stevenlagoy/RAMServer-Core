@@ -13,8 +13,7 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
-// reconnect opens a new connection and sends ConnectRequest, then an AuthRequest resuming playerID with
-// token, returning the connection and the server's reply to the AuthRequest
+// reconnect opens a connection and resumes playerID, returning the AuthRequest's reply
 func reconnect(t *testing.T, addr, playerID, token string) (net.Conn, *bufio.Reader, *pb.ServerMessage) {
 	t.Helper()
 	conn, r := connectOnly(t, addr)
@@ -25,7 +24,7 @@ func reconnect(t *testing.T, addr, playerID, token string) (net.Conn, *bufio.Rea
 	return conn, r, expectMessage(t, conn, r)
 }
 
-// expectConnected fails unless playerID is in state's roster with connected set to want
+// expectConnected checks playerID's connected flag in state
 func expectConnected(t *testing.T, state *pb.StateUpdate, playerID string, want bool) {
 	t.Helper()
 	for _, p := range state.GetPlayers() {
@@ -39,7 +38,7 @@ func expectConnected(t *testing.T, state *pb.StateUpdate, playerID string, want 
 	t.Fatalf("%s is not in the roster: %v", playerID, state)
 }
 
-// expectClosed fails unless the server closes conn within a second
+// expectClosed checks the server closes conn within a second
 func expectClosed(t *testing.T, conn net.Conn, r *bufio.Reader) {
 	t.Helper()
 	conn.SetReadDeadline(time.Now().Add(time.Second))
@@ -55,8 +54,7 @@ func expectClosed(t *testing.T, conn net.Conn, r *bufio.Reader) {
 	}
 }
 
-// startPair creates a stub session for a new player Alice, has Bob join it, and reads both join updates.
-// Returns Alice's credentials and connections for both
+// startPair puts Alice and Bob in a stub session and returns Alice's credentials
 func startPair(t *testing.T, addr string) (sessionID, aliceID, aliceToken string, alice net.Conn, bob net.Conn, bobR *bufio.Reader, bobID string) {
 	t.Helper()
 	alice, aliceR, aliceID, aliceToken := authenticateWithToken(t, addr, "Alice")
@@ -68,7 +66,7 @@ func startPair(t *testing.T, addr string) (sessionID, aliceID, aliceToken string
 	return sessionID, aliceID, aliceToken, alice, bob, bobR, bobID
 }
 
-// A dropped connection marks the player disconnected for the others, and their seat stays taken
+// A dropped player is shown disconnected and keeps their seat
 func TestDisconnectKeepsSeat(t *testing.T) {
 	addr, stopServer := startTestServer(t, testConfig())
 	defer stopServer()
@@ -81,7 +79,7 @@ func TestDisconnectKeepsSeat(t *testing.T) {
 	}
 	expectConnected(t, state, aliceID, false)
 
-	// The stub seats two players, so the session is still full: listed as not joinable, and skipped by matchmaking
+	// The held seat keeps the session full
 	carol, carolR, _ := authenticate(t, addr, "Carol")
 	sendMessage(t, carol, listSessionsRequest(3, "stub"))
 	sessions := expectMessage(t, carol, carolR).GetListSessionsResponse().GetSessions()
@@ -94,7 +92,7 @@ func TestDisconnectKeepsSeat(t *testing.T) {
 	}
 }
 
-// Resuming within the grace period returns the player to their seat, and they can carry on as before
+// Resuming in time returns the player to their seat
 func TestResumeIntoSession(t *testing.T) {
 	addr, stopServer := startTestServer(t, testConfig())
 	defer stopServer()
@@ -107,7 +105,7 @@ func TestResumeIntoSession(t *testing.T) {
 	if auth == nil || resp.GetInReplyTo() != 2 || auth.GetPlayerId() != aliceID || auth.GetSessionId() != sessionID {
 		t.Fatalf("expected an AuthResponse resuming %s into %s, got %v", aliceID, sessionID, resp)
 	}
-	// Right after the AuthResponse, the current state, unsolicited
+	// The current state follows the AuthResponse
 	state := expectState(t, alice, aliceR, 0, pb.SessionStatus_SESSION_STATUS_WAITING)
 	if state.GetSessionId() != sessionID || state.GetPlayers()[0].GetDisplayName() != "Alice" {
 		t.Fatalf("expected the session's state with Alice still named Alice, got %v", state)
@@ -115,7 +113,7 @@ func TestResumeIntoSession(t *testing.T) {
 	expectConnected(t, state, aliceID, true)
 	expectConnected(t, expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING), aliceID, true)
 
-	// She's a full member again: she can ready up and leave
+	// She can ready up and leave again
 	sendMessage(t, alice, readyRequest(3, sessionID, true))
 	expectState(t, alice, aliceR, 3, pb.SessionStatus_SESSION_STATUS_WAITING)
 	expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING)
@@ -125,7 +123,7 @@ func TestResumeIntoSession(t *testing.T) {
 	}
 }
 
-// Resuming needs both a known player_id and its own reconnect_token
+// Resuming needs a known player_id and its matching token
 func TestResumeRejectsWrongCredentials(t *testing.T) {
 	addr, stopServer := startTestServer(t, testConfig())
 	defer stopServer()
@@ -142,15 +140,14 @@ func TestResumeRejectsWrongCredentials(t *testing.T) {
 			if resp.GetErrorResponse().GetCode() != transport.CodeAuthFailed || resp.GetInReplyTo() != 2 {
 				t.Fatalf("expected ERROR_CODE_AUTH_FAILED in reply to 2, got %v", resp)
 			}
-			// Still unauthenticated, so session messages are refused
+			// Still unauthenticated
 			sendMessage(t, conn, joinRequest(3, "stub", ""))
 			expectError(t, conn, r, 3, pb.ErrorCode_ERROR_CODE_INVALID_STATE)
 		})
 	}
 }
 
-// Resuming while the old connection is still open closes the old one: the newest connection wins, and
-// the old one closing doesn't mark the player disconnected
+// Resuming closes the old connection without marking the player disconnected
 func TestResumeClosesOlderConnection(t *testing.T) {
 	addr, stopServer := startTestServer(t, testConfig())
 	defer stopServer()
@@ -171,8 +168,7 @@ func TestResumeClosesOlderConnection(t *testing.T) {
 	expectState(t, newAlice, newR, 3, pb.SessionStatus_SESSION_STATUS_WAITING)
 }
 
-// A player who doesn't resume in time is removed, and a running match ends with MATCH_END_REASON_DISCONNECT,
-// won by the players still there. Resuming afterwards restores the identity but not the seat
+// Not resuming in time removes the player and ends the match as a disconnect
 func TestUnresumedPlayerIsRemovedAfterGrace(t *testing.T) {
 	cfg := testConfig()
 	cfg.ReconnectGrace = 100 * time.Millisecond
@@ -208,7 +204,7 @@ func TestUnresumedPlayerIsRemovedAfterGrace(t *testing.T) {
 	}
 }
 
-// When the only member doesn't resume in time, the session is removed
+// A session whose only member expires is removed
 func TestSessionRemovedWhenLastPlayerDoesNotResume(t *testing.T) {
 	cfg := testConfig()
 	cfg.ReconnectGrace = 50 * time.Millisecond
@@ -218,7 +214,7 @@ func TestSessionRemovedWhenLastPlayerDoesNotResume(t *testing.T) {
 	sessionID := createSession(t, alice, aliceR, 3)
 	alice.Close()
 
-	// The session is listed while Alice's seat is held, then disappears once her grace period ends
+	// Listed while her seat is held, gone after
 	bob, bobR, _ := authenticate(t, addr, "Bob")
 	deadline := time.Now().Add(time.Second)
 	for seq := uint64(3); ; seq++ {
