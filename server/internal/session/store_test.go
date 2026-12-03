@@ -15,7 +15,6 @@ import (
 
 // returnsWithin fails unless call returns within a second, then fails with any error it returns
 func returnsWithin(t *testing.T, call func() error) {
-	t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- call() }()
 	select {
