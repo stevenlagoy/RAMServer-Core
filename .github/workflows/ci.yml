@@ -91,11 +91,24 @@ jobs:
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
 
+          ready=false
           for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then break; fi
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              echo "ramserver exited during startup; server.log:"
+              sed -n '1,200p' server.log
+              exit 1
+            fi
             sleep 1
           done
-          curl --fail http://127.0.0.1:8080/ >/dev/null
+          if [[ "$ready" != true ]]; then
+            echo "ramserver did not become ready; server.log:"
+            sed -n '1,200p' server.log
+            exit 1
+          fi
           ./loadtest --target ws://127.0.0.1:8080/connect --clients 2 --duration 30s
       - name: Upload load-test output
         if: always()
