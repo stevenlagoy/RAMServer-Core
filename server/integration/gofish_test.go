@@ -150,3 +150,35 @@ func TestGoFishStartsWithASpectator(t *testing.T) {
 		}
 	}
 }
+
+// When the dealer leaves the lobby, the new owner becomes the dealer and the match can start
+func TestGoFishNewOwnerBecomesDealer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true)
+	go s.Run(ctx)
+
+	join := func(id string) {
+		if err := s.Join(ctx, id, id, 1, newRecorder()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	join("dealer")
+	join("p1")
+	join("p2")
+	s.Leave(ctx, "dealer")
+	join("p3")
+	for _, id := range []string{"p1", "p2", "p3"} {
+		s.SetReady(ctx, id, true, 2)
+	}
+
+	info, ok := s.Info(ctx)
+	if !ok || info.Status != v1.SessionStatus_SESSION_STATUS_IN_PROGRESS {
+		t.Fatalf("expected the match to start, got %+v", info)
+	}
+	for _, p := range info.Players {
+		if isDealer := p.Role == string(gofish.RoleDealer); isDealer != (p.PlayerID == info.OwnerPlayerID) {
+			t.Errorf("%s has role %s, owner is %s", p.PlayerID, p.Role, info.OwnerPlayerID)
+		}
+	}
+}

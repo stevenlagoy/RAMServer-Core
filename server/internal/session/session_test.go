@@ -747,3 +747,36 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 		t.Fatal("expected an error for a non-member")
 	}
 }
+
+// hostGame gives the owner a host role, and lets anyone act at any time
+type hostGame struct{ StubGame.StubGame }
+
+func (g *hostGame) OwnerRole() game.Role { return "host" }
+
+func (g *hostGame) Roles() []game.RoleSpec {
+	return []game.RoleSpec{{Name: game.RolePlayer, Max: 2}, {Name: "host", Max: 1}}
+}
+
+func (g *hostGame) AllowsOutOfTurn(game.GameState, game.Action) bool { return true }
+
+// An owner who leaves mid-match is replaced in their role once the match ends
+func TestOwnerRoleIsReassignedAfterTheMatch(t *testing.T) {
+	s, ctx := startSession(t, &hostGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b", "c")
+	s.Leave(ctx, "a")
+
+	roleOfB := func() (string, transport.SessionStatus) {
+		info, _ := s.Info(ctx)
+		return info.Players[0].Role, info.Status
+	}
+	if role, _ := roleOfB(); role != "player" {
+		t.Fatalf("role during the match = %s, want player", role)
+	}
+	version := senders["b"].next(t).GetStateUpdate().GetStateVersion()
+	for i := range uint64(4) {
+		s.Submit(ctx, game.Action{ID: 10 + i, ActorID: "b", Payload: []byte("NoOp")}, s.ID, version+i, senders["b"])
+	}
+	if role, status := roleOfB(); role != "host" || status != transport.StatusWaiting {
+		t.Fatalf("after the match: role = %s, status = %v; want host, waiting", role, status)
+	}
+}

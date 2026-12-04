@@ -426,26 +426,40 @@ func (s *Session) handleJoin(j *joinMsg) {
 
 // Picks the first role the game declares that still has room. Returns "" if every role is at capacity.
 func (s *Session) assignRole() game.Role {
-	counts := make(map[game.Role]int)
-	for _, m := range s.members {
-		counts[m.Role]++
-	}
-	if len(s.members) == 0 {
-		if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok {
-			role := assigner.OwnerRole()
-			for _, spec := range s.Game.Roles() {
-				if spec.Name == role && (spec.Max == 0 || counts[role] < spec.Max) {
-					return role
-				}
-			}
-		}
+	if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok && len(s.members) == 0 && s.hasRoom(assigner.OwnerRole()) {
+		return assigner.OwnerRole()
 	}
 	for _, spec := range s.Game.Roles() {
-		if spec.Max == 0 || counts[spec.Name] < spec.Max {
+		if s.hasRoom(spec.Name) {
 			return spec.Name
 		}
 	}
 	return ""
+}
+
+// Reports whether the game declares role and another member can take it
+func (s *Session) hasRoom(role game.Role) bool {
+	count := 0
+	for _, m := range s.members {
+		if m.Role == role {
+			count++
+		}
+	}
+	for _, spec := range s.Game.Roles() {
+		if spec.Name == role {
+			return spec.Max == 0 || count < spec.Max
+		}
+	}
+	return false
+}
+
+// Gives the current owner the game's owner role, if it has one and it's free
+func (s *Session) promoteOwner() {
+	assigner, ok := s.Game.(game.OwnerRoleAssigner)
+	owner, exists := s.members[s.owner()]
+	if ok && exists && s.hasRoom(assigner.OwnerRole()) {
+		owner.Role = assigner.OwnerRole()
+	}
 }
 
 func (s *Session) handleLeave(l *leaveMsg) {
@@ -466,6 +480,9 @@ func (s *Session) handleLeave(l *leaveMsg) {
 			s.onEmpty() // the store removes this Session and cancels its context
 		}
 		return
+	}
+	if s.current == nil {
+		s.promoteOwner()
 	}
 	if s.current == nil && s.readyToStart() {
 		if err := s.startMatch("", 0); err != nil { // the leaver was the last member not ready
@@ -610,6 +627,7 @@ func (s *Session) endMatch(result game.MatchResult) {
 	for _, m := range s.members {
 		m.Ready = false // require re-ready before next round
 	}
+	s.promoteOwner() // the owner may have left during the match
 	s.stateVersion++
 	s.broadcastUnsolicitedState()
 }
