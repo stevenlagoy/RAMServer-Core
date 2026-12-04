@@ -109,6 +109,8 @@ func (k ClientMessageKind) String() string {
 		return "ListSessionsRequest"
 	case KindMatchHistory:
 		return "MatchHistoryRequest"
+	case KindGenerateJoinToken:
+		return "GenerateJoinTokenRequest"
 	default:
 		return "Unknown"
 	}
