@@ -1,0 +1,61 @@
+# Source the authoritative schema from RAMServer, not a client-owned copy.
+set(RAMSERVER_PROTOCOL_REPOSITORY "https://github.com/stevenlagoy/RAMServer-Core.git"
+    CACHE STRING "Authoritative RAMServer Git repository")
+set(RAMSERVER_PROTOCOL_REVISION "37d8bb633d1598274fc8c04bbc503cb5a758368f"
+    CACHE STRING "RAMServer protocol commit (full Git SHA)")
+set(RAMSERVER_PROTOCOL_ROOT "" CACHE PATH "Optional local server proto directory; bypasses Git fetching")
+
+set(_schema_path "ramserver/v1/ramserver.proto")
+if(RAMSERVER_PROTOCOL_ROOT)
+  get_filename_component(PROTO_ROOT "${RAMSERVER_PROTOCOL_ROOT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(PROTO_FILE "${PROTO_ROOT}/${_schema_path}")
+  if(NOT EXISTS "${PROTO_FILE}")
+    message(FATAL_ERROR "RAMSERVER_PROTOCOL_ROOT must point to the server's proto directory; missing ${PROTO_FILE}")
+  endif()
+  message(STATUS "RAMServer protocol: local ${PROTO_FILE}")
+else()
+  string(LENGTH "${RAMSERVER_PROTOCOL_REVISION}" _revision_length)
+  if(NOT _revision_length EQUAL 40 OR NOT RAMSERVER_PROTOCOL_REVISION MATCHES "^[0-9a-fA-F]+$")
+    message(FATAL_ERROR "RAMSERVER_PROTOCOL_REVISION must be a full 40-character Git commit SHA")
+  endif()
+  find_package(Git REQUIRED)
+  # Cache Git objects in the build directory, isolated from the user's worktrees.
+  set(_cache "${CMAKE_CURRENT_BINARY_DIR}/_ramserver_protocol")
+  set(_git_dir "${_cache}/repository.git")
+  set(PROTO_ROOT "${_cache}/proto")
+  set(PROTO_FILE "${PROTO_ROOT}/${_schema_path}")
+  file(MAKE_DIRECTORY "${_cache}")
+  if(NOT EXISTS "${_git_dir}/HEAD")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" init --bare "${_git_dir}"
+      RESULT_VARIABLE _result ERROR_VARIABLE _error OUTPUT_QUIET)
+    if(NOT _result STREQUAL "0")
+      message(FATAL_ERROR "Unable to initialize protocol cache: ${_error}")
+    endif()
+  endif()
+  execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=${_git_dir} cat-file -e "${RAMSERVER_PROTOCOL_REVISION}^{commit}"
+    RESULT_VARIABLE _result OUTPUT_QUIET ERROR_QUIET)
+  if(NOT _result STREQUAL "0")
+    message(STATUS "Fetching RAMServer protocol commit ${RAMSERVER_PROTOCOL_REVISION}")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=${_git_dir} fetch --no-tags --depth=1 "${RAMSERVER_PROTOCOL_REPOSITORY}" "${RAMSERVER_PROTOCOL_REVISION}"
+      RESULT_VARIABLE _result ERROR_VARIABLE _error OUTPUT_QUIET TIMEOUT 180)
+    if(NOT _result STREQUAL "0")
+      message(FATAL_ERROR "Unable to fetch RAMServer protocol: ${_result}\n${_error}\nCheck GitHub access or configure -DRAMSERVER_PROTOCOL_ROOT=<server-worktree>/proto.")
+    endif()
+  endif()
+  # Export the pinned file without checking out the server or changing branches.
+  get_filename_component(_schema_dir "${PROTO_FILE}" DIRECTORY)
+  file(MAKE_DIRECTORY "${_schema_dir}")
+  execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=${_git_dir} show "${RAMSERVER_PROTOCOL_REVISION}:proto/${_schema_path}"
+    RESULT_VARIABLE _result ERROR_VARIABLE _error OUTPUT_FILE "${PROTO_FILE}.tmp")
+  if(NOT _result STREQUAL "0")
+    file(REMOVE "${PROTO_FILE}.tmp")
+    message(FATAL_ERROR "Protocol schema not found at ${RAMSERVER_PROTOCOL_REVISION}: ${_error}")
+  endif()
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROTO_FILE}.tmp" "${PROTO_FILE}"
+    RESULT_VARIABLE _result)
+  file(REMOVE "${PROTO_FILE}.tmp")
+  if(NOT _result STREQUAL "0")
+    message(FATAL_ERROR "Unable to write cached RAMServer schema: ${PROTO_FILE}")
+  endif()
+  message(STATUS "RAMServer protocol: ${RAMSERVER_PROTOCOL_REVISION} (${RAMSERVER_PROTOCOL_REPOSITORY})")
+endif()

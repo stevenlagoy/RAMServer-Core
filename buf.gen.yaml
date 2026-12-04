@@ -1,10 +1,6 @@
 version: v2
-
 inputs:
-  - git_repo: https://github.com/stevenlagoy/RAMServer-Core.git
-    branch: main
-    subdir: proto
-
+  - directory: proto
 plugins:
-  - remote: buf.build/protocolbuffers/cpp
+  - protoc_builtin: cpp
     out: clients/cpp_go_fish/gen
