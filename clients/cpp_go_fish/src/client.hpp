@@ -16,11 +16,14 @@ struct LegalActions {
 };
 // Public requests are foreground operations. The reader updates snapshots independently.
 class Client {
-public:
+  public:
     explicit Client(std::uint32_t max_frame = TcpTransport::default_max_frame,
                     std::chrono::milliseconds timeout = std::chrono::seconds(10))
-        : transport_(max_frame), timeout_(timeout) {}
-    ~Client() { close(); }
+        : transport_(max_frame), timeout_(timeout) {
+    }
+    ~Client() {
+        close();
+    }
     pb::ConnectResponse connect(const std::string& host, const std::string& port);
     pb::AuthResponse authenticate(const std::string& display_name);
     pb::ListSessionsResponse list_sessions();
@@ -41,7 +44,8 @@ public:
     bool connected() const;
     std::string connection_error() const;
     void close() noexcept;
-private:
+
+  private:
     pb::ServerMessage request(pb::ClientMessage message, const LegalActions* guard = nullptr);
     void check_actions_locked(const LegalActions& actions) const;
     pb::StateUpdate join(const std::string& id, bool create, bool private_session);
@@ -61,4 +65,4 @@ private:
     pb::ClientMessage::PayloadCase pending_kind_ = pb::ClientMessage::PAYLOAD_NOT_SET;
     std::optional<pb::ServerMessage> reply_;
 };
-}
+} // namespace ram

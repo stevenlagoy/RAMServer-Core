@@ -11,16 +11,19 @@ namespace ram {
 // One I/O thread owns all socket operations after connect. UI calls send/close.
 // One connection per instance; callbacks run on the I/O thread.
 class AsyncTransport {
-public:
+  public:
     using FrameHandler = std::function<void(std::string)>;
     using ErrorHandler = std::function<void(std::string)>;
     explicit AsyncTransport(std::uint32_t max_frame = TcpTransport::default_max_frame);
-    ~AsyncTransport() { close(); }
-    void connect(const std::string& host, const std::string& port,
-                 FrameHandler on_frame, ErrorHandler on_error);
+    ~AsyncTransport() {
+        close();
+    }
+    void connect(const std::string& host, const std::string& port, FrameHandler on_frame,
+                 ErrorHandler on_error);
     void send(std::string_view payload);
     void close() noexcept;
-private:
+
+  private:
     void read_header();
     void read_payload();
     void write_next();
@@ -37,4 +40,4 @@ private:
     std::unique_ptr<WebSocketTransport> websocket_;
     bool failed_ = false; // I/O thread only
 };
-}
+} // namespace ram
