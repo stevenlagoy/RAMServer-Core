@@ -618,8 +618,9 @@ func TestViewForEncodesPrivateHandAndPublicPlayerData(t *testing.T) {
 	if decodedView.self.handSize != 1 || len(decodedView.self.hand) != 1 {
 		t.Errorf("self hand = %d cards, want private size and one card", len(decodedView.self.hand))
 	}
-	if _, err := state.viewFor("missing"); err == nil {
-		t.Error("viewFor accepted an unknown player")
+	spectator := state.viewFor("spectator")
+	if len(spectator.self.hand) != 0 || len(spectator.players) != len(state.players) {
+		t.Errorf("spectator view = %+v, want every player and no hand", spectator)
 	}
 }
 

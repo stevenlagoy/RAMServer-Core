@@ -219,25 +219,22 @@ type View struct {
 	recentAction Action
 }
 
-func (s State) viewFor(playerID string) (View, error) {
-	self := (*Player)(nil)
+func (s State) viewFor(memberID string) View {
+	self := Player{PlayerOutsideView: PlayerOutsideView{order: len(s.players)}}
 	playerViews := make([]PlayerOutsideView, 0, len(s.players))
 	for _, player := range s.players {
-		if player.id == playerID {
-			self = &player
+		if player.id == memberID {
+			self = player
 		}
 		playerViews = append(playerViews, player.PlayerOutsideView)
 	}
-	if self == nil {
-		return View{}, fmt.Errorf("Could not find a player with ID: %s", playerID)
-	}
 	return View{
-		*self,
+		self,
 		playerViews,
 		s.turnNumber,
 		len(s.cardsInPool()),
 		s.recentAction,
-	}, nil
+	}
 }
 
 /*

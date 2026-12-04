@@ -34,10 +34,7 @@ func (g *Game) OwnerRole() game.Role {
 
 func (g *Game) Annotations(s game.GameState, memberID string) map[string]string {
 	state := s.(State)
-	view, err := state.viewFor(memberID)
-	if err != nil {
-		return nil
-	}
+	view := state.viewFor(memberID)
 	hand := make([]string, 0, len(view.self.hand))
 	for _, card := range view.self.hand {
 		hand = append(hand, card.String())
@@ -328,11 +325,7 @@ func (g *Game) Outcome(s game.GameState) (result game.MatchResult, complete bool
 }
 
 func (g *Game) ViewFor(s game.GameState, playerID string) []byte {
-	view, err := s.(State).viewFor(playerID)
-	if err != nil {
-		panic(err)
-	}
-	return view.Encode()
+	return s.(State).viewFor(playerID).Encode()
 }
 
 /*
