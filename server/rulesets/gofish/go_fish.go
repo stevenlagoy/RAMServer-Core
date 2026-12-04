@@ -400,17 +400,19 @@ func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec
 			}}
 		} // We have a requested card
 		if len(player.hand) == len(cards) { // There would be no cards left after responding to the request
-			return []game.ActionSpec{{
-				Payload: CardResponseAndTopUp{
-					CardResponse{from: player, to: action.from, cards: cards},
-					TopUpFromPool{from: player, card: state.topOfPool()},
-				}.Encode(),
-				Description: fmt.Sprintf(
-					"Send the requested %s to Player %d, and draw one card from the pool",
-					action.rank.plural, action.from.order+1,
-				),
-			}}
-		} // Have more cards than were requested
+			if card := state.topOfPool(); card != nil {
+				return []game.ActionSpec{{
+					Payload: CardResponseAndTopUp{
+						CardResponse{from: player, to: action.from, cards: cards},
+						TopUpFromPool{from: player, card: card},
+					}.Encode(),
+					Description: fmt.Sprintf(
+						"Send the requested %s to Player %d, and draw one card from the pool",
+						action.rank.plural, action.from.order+1,
+					),
+				}}
+			}
+		}
 		return []game.ActionSpec{{
 			Payload: CardResponse{from: player, to: action.from, cards: cards}.Encode(),
 			Description: fmt.Sprintf(
@@ -428,11 +430,26 @@ func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec
 		}
 		if len(resp.cards) > 0 { // The response contains cards
 			// Must request cards again from another player
+			if heldBooks := player.ValidHeldBooks(); len(heldBooks) > 0 {
+				return []game.ActionSpec{{
+					Payload: PlaceBook{
+						from:         player,
+						rank:         heldBooks[0],
+						continueTurn: true,
+					}.Encode(),
+					Description: "Place a book of " + heldBooks[0].plural,
+				}}
+			}
 			return validRequestActions(state, player)
 		} else { // Go Fish!
 			card := state.topOfPool()
+			if card == nil {
+				return []game.ActionSpec{{
+					Payload:     EndTurn{player, state.NextTurn(), state.turnNumber + 1}.Encode(),
+					Description: "End your turn",
+				}}
+			}
 			if resp.requestedRank.value != 0 &&
-				card != nil &&
 				card.Rank == resp.requestedRank &&
 				player.order == state.CurrentTurn().order {
 				return []game.ActionSpec{{
@@ -480,14 +497,19 @@ func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec
 		}}
 	case PlaceBook:
 		if len(player.hand) == 0 { // Is our hand empty?
-			// Top up from pool
+			if card := state.topOfPool(); card != nil {
+				return []game.ActionSpec{{
+					Payload: TopUpFromPool{
+						from:         player,
+						card:         card,
+						continueTurn: action.continueTurn,
+					}.Encode(),
+					Description: "Draw a card from the pool",
+				}}
+			}
 			return []game.ActionSpec{{
-				Payload: TopUpFromPool{
-					from:         player,
-					card:         state.topOfPool(),
-					continueTurn: action.continueTurn,
-				}.Encode(),
-				Description: "Draw a card from the pool",
+				Payload:     EndTurn{player, state.NextTurn(), state.turnNumber + 1}.Encode(),
+				Description: "End your turn",
 			}}
 		} // We have cards in hand
 		heldBooks := player.ValidHeldBooks()
@@ -533,6 +555,16 @@ func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec
 			Description: "End your turn",
 		}}
 	case DealCards, EndTurn: // True turn after dealing, or the start of a new turn
+		if heldBooks := player.ValidHeldBooks(); len(heldBooks) > 0 {
+			return []game.ActionSpec{{
+				Payload: PlaceBook{
+					from:         player,
+					rank:         heldBooks[0],
+					continueTurn: true,
+				}.Encode(),
+				Description: "Place a book of " + heldBooks[0].plural,
+			}}
+		}
 		return validRequestActions(state, player)
 	}
 	panic("the most recent action was of an invalid type; cannot generate legal actions")

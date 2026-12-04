@@ -774,6 +774,179 @@ func TestGoFishCatchKeepsExtraQuestionAfterBookAndTopUp(t *testing.T) {
 	}
 }
 
+func TestPlacingBookWithEmptyHandAndPoolEndsTurn(t *testing.T) {
+	aces := []*Card{
+		{Suit: Spades, Rank: Ace},
+		{Suit: Hearts, Rank: Ace},
+		{Suit: Diamonds, Rank: Ace},
+		{Suit: Clubs, Rank: Ace},
+	}
+	state := testState(aces, []*Card{{Suit: Spades, Rank: King}}, nil, nil)
+	state.recentAction = DrawFromPool{from: &state.players[0], card: aces[3]}
+	g := &Game{}
+
+	placeBook := g.LegalActions(state, "alice")
+	if len(placeBook) != 1 {
+		t.Fatalf("book-ready player has %d legal actions, want one", len(placeBook))
+	}
+	state = g.Apply(state, game.Action{ActorID: "alice", Payload: placeBook[0].Payload}).(State)
+
+	legal := g.LegalActions(state, "alice")
+	if len(legal) != 1 {
+		t.Fatalf("player with an empty hand and pool has %d legal actions, want one end-turn action", len(legal))
+	}
+	if action, _, err := DecodeAction(legal[0].Payload); err != nil {
+		t.Fatalf("DecodeAction(end turn): %v", err)
+	} else if _, ok := action.(EndTurn); !ok {
+		t.Fatalf("legal action = %T, want EndTurn", action)
+	}
+	if err := g.Validate(state, game.Action{ActorID: "alice", Payload: legal[0].Payload}); err != nil {
+		t.Fatalf("Validate(end turn) returned %v", err)
+	}
+	state = g.Apply(state, game.Action{ActorID: "alice", Payload: legal[0].Payload}).(State)
+	if got := g.ActiveTurn(state); len(got) != 1 || got[0] != "bob" {
+		t.Errorf("turn after empty-pool end-turn = %v, want [bob]", got)
+	}
+}
+
+func TestGoFishWithEmptyPoolEndsTurn(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		nil,
+		nil,
+	)
+	state.recentAction = CardResponse{
+		from:          &state.players[1],
+		to:            &state.players[0],
+		requestedRank: Queen,
+	}
+	g := &Game{}
+
+	legal := g.LegalActions(state, "alice")
+	if len(legal) != 1 {
+		t.Fatalf("player told to Go Fish with an empty pool has %d legal actions, want one", len(legal))
+	}
+	if action, _, err := DecodeAction(legal[0].Payload); err != nil {
+		t.Fatalf("DecodeAction(end turn): %v", err)
+	} else if _, ok := action.(EndTurn); !ok {
+		t.Fatalf("legal action = %T, want EndTurn", action)
+	}
+}
+
+func TestGoFishWithEmptyPoolAllowsNextPlayerToPlaceBook(t *testing.T) {
+	aces := []*Card{
+		{Suit: Spades, Rank: Ace},
+		{Suit: Hearts, Rank: Ace},
+		{Suit: Diamonds, Rank: Ace},
+		{Suit: Clubs, Rank: Ace},
+	}
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: King}},
+		aces,
+		nil,
+		nil,
+	)
+	state.recentAction = CardResponse{
+		from:          &state.players[1],
+		to:            &state.players[0],
+		requestedRank: Queen,
+	}
+	g := &Game{}
+
+	endTurn := g.LegalActions(state, "alice")
+	if len(endTurn) != 1 {
+		t.Fatalf("player told to Go Fish with an empty pool has %d legal actions, want one", len(endTurn))
+	}
+	state = g.Apply(state, game.Action{ActorID: "alice", Payload: endTurn[0].Payload}).(State)
+
+	placeBook := g.LegalActions(state, "bob")
+	if len(placeBook) != 1 {
+		t.Fatalf("book-ready player after empty-pool end turn has %d legal actions, want one", len(placeBook))
+	}
+	action, _, err := DecodeAction(placeBook[0].Payload)
+	if err != nil {
+		t.Fatalf("DecodeAction(place book): %v", err)
+	}
+	book, ok := action.(PlaceBook)
+	if !ok || book.rank != Ace || !book.continueTurn {
+		t.Fatalf("legal action = %#v, want continuing PlaceBook for aces", action)
+	}
+	state = g.Apply(state, game.Action{ActorID: "bob", Payload: placeBook[0].Payload}).(State)
+
+	legal := g.LegalActions(state, "bob")
+	if len(legal) != 1 {
+		t.Fatalf("player with an empty hand and pool has %d legal actions after placing a book, want one end-turn action", len(legal))
+	}
+	if action, _, err := DecodeAction(legal[0].Payload); err != nil {
+		t.Fatalf("DecodeAction(end turn): %v", err)
+	} else if _, ok := action.(EndTurn); !ok {
+		t.Fatalf("legal action = %T, want EndTurn", action)
+	}
+}
+
+func TestGoFishResponseWithEmptyPoolAllowsBookWithoutRequestTargets(t *testing.T) {
+	aces := []*Card{
+		{Suit: Spades, Rank: Ace},
+		{Suit: Hearts, Rank: Ace},
+		{Suit: Diamonds, Rank: Ace},
+		{Suit: Clubs, Rank: Ace},
+	}
+	state := testState(aces, nil, nil, nil)
+	state.recentAction = CardResponse{
+		from:  &state.players[1],
+		to:    &state.players[0],
+		cards: []*Card{aces[3]},
+	}
+	g := &Game{}
+
+	legal := g.LegalActions(state, "alice")
+	if len(legal) != 1 {
+		t.Fatalf("book-ready player with no request targets or pool has %d legal actions, want one", len(legal))
+	}
+	action, _, err := DecodeAction(legal[0].Payload)
+	if err != nil {
+		t.Fatalf("DecodeAction(place book): %v", err)
+	}
+	book, ok := action.(PlaceBook)
+	if !ok || book.rank != Ace || !book.continueTurn {
+		t.Fatalf("legal action = %#v, want continuing PlaceBook for aces", action)
+	}
+
+	finished := g.Apply(state, game.Action{ActorID: "alice", Payload: legal[0].Payload}).(State)
+	if _, complete := g.Outcome(finished); !complete {
+		t.Fatal("placing the final book did not finish the game")
+	}
+}
+
+func TestRespondingWithLastCardsAndEmptyPoolSkipsTopUp(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		nil,
+		nil,
+	)
+	state.recentAction = CardRequest{
+		from: &state.players[0],
+		to:   &state.players[1],
+		rank: King,
+	}
+	g := &Game{}
+
+	legal := g.LegalActions(state, "bob")
+	if len(legal) != 1 {
+		t.Fatalf("player with all requested cards and empty pool has %d legal actions, want one", len(legal))
+	}
+	action, _, err := DecodeAction(legal[0].Payload)
+	if err != nil {
+		t.Fatalf("DecodeAction(response): %v", err)
+	}
+	response, ok := action.(CardResponse)
+	if !ok || len(response.cards) != 1 {
+		t.Fatalf("legal action = %#v, want a one-card response without top-up", action)
+	}
+}
+
 func TestActualGameCanPlaceABookAndFinish(t *testing.T) {
 	aces := []*Card{
 		{Suit: Spades, Rank: Ace},
