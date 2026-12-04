@@ -33,6 +33,10 @@ export default function GameBoard({
     onDropCard,
 }: Props) {
     const playerOrder = snapshot.seatOrder;
+    const dealerId = snapshot.players.find((player) => player.role.toLowerCase() === "dealer")?.playerId;
+    const gamePlayerOrder = dealerId && playerOrder.includes(dealerId)
+        ? [...playerOrder.filter((id) => id !== dealerId), dealerId]
+        : playerOrder;
     const participantCount = playerOrder.length;
     const ownOrder = Math.max(0, playerOrder.indexOf(playerId));
     const players = playerOrder
@@ -40,16 +44,17 @@ export default function GameBoard({
         .map((id) => ({
             player: snapshot.players.find((player) => player.playerId === id),
             order: playerOrder.indexOf(id),
+            gameOrder: gamePlayerOrder.indexOf(id),
         }))
         .filter((entry) => entry.player !== undefined)
-        .map(({ player, order }) => ({
+        .map(({ player, order, gameOrder }) => ({
             player: player!,
             order,
             angle: 180 + ((order - ownOrder + participantCount) % participantCount) * (360 / participantCount),
-            cardCount: view?.players.find((viewPlayer) => viewPlayer.order === order)?.handSize,
-            bookCount: view?.players.find((viewPlayer) => viewPlayer.order === order)?.books.length,
+            cardCount: view?.players.find((viewPlayer) => viewPlayer.order === gameOrder)?.handSize,
+            bookCount: view?.players.find((viewPlayer) => viewPlayer.order === gameOrder)?.books.length,
         }));
-    const announcement = view ? describeRecentAction(view.recentAction, playerOrder, snapshot.players) : null;
+    const announcement = view ? describeRecentAction(view.recentAction, gamePlayerOrder, snapshot.players) : null;
     const announcementKey = `${snapshot.version}-${Array.from(view?.recentAction ?? []).join("-")}`;
     const [dismissedKey, setDismissedKey] = useState("");
     useEffect(() => {

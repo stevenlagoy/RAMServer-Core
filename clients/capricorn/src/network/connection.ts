@@ -107,6 +107,8 @@ export class NetworkClient {
     private listeners = new Set<Listener>();
     private sequence = 0;
     private generation = 0;
+    private authRequestSequence = 0;
+    private retriedFreshAuth = false;
     private connected = false;
     private reportedClose = false;
 
@@ -154,6 +156,8 @@ export class NetworkClient {
         }
         this.reportedClose = false;
         this.sequence = 0;
+        this.authRequestSequence = 0;
+        this.retriedFreshAuth = false;
         this.generation += 1;
         const address = typeof addressText === "string" ? parseServerAddress(addressText) : addressText;
 
@@ -273,13 +277,25 @@ export class NetworkClient {
                 break;
             }
             case "errorResponse":
-                this.emit({
+                const error: ErrorEvent = {
                     type: "error",
                     code: errorCodeName(message.payload.value.code),
                     message: message.payload.value.message,
                     inReplyTo,
                     sessionId: message.payload.value.sessionId,
-                });
+                };
+                if (
+                    error.code === "ERROR_CODE_AUTH_FAILED" &&
+                    inReplyTo === this.authRequestSequence &&
+                    !this.retriedFreshAuth &&
+                    (this.playerId || this.reconnectToken)
+                ) {
+                    this.retriedFreshAuth = true;
+                    this.clearResumeIdentity();
+                    this.authenticate();
+                    break;
+                }
+                this.emit(error);
                 break;
             case "matchResult":
                 this.emit({ type: "matchEnded", match: message.payload.value });
@@ -312,12 +328,24 @@ export class NetworkClient {
     }
 
     authenticate(): void {
+        this.authRequestSequence = this.nextSequence();
         this.send(createAuthRequest(
-            this.nextSequence(),
+            this.authRequestSequence,
             this.displayName,
             this.playerId,
             this.reconnectToken,
         ));
+    }
+
+    // THIS IS A TEMPORARY FIX
+    // TODO: REVERT THIS WHEN RECONNECTING PERSISTENCE IS DONE
+    private clearResumeIdentity(): void {
+        this.playerId = "";
+        this.reconnectToken = "";
+        this.sessionId = "";
+        const tabStorage = getTabStorage();
+        tabStorage?.removeItem("ramserver.playerId");
+        tabStorage?.removeItem("ramserver.reconnectToken");
     }
 
     setResumeIdentity(playerId: string, reconnectToken: string): void {

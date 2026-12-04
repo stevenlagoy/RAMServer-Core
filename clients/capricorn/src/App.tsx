@@ -7,7 +7,7 @@ import SessionBrowserPage from "@pages/SessionBrowser";
 import WaitingRoomPage from "@pages/WaitingRoom";
 import { useGameSession } from "./hooks/useGameSession";
 
-function AppRoutes() {
+export function AppRoutes() {
   const game = useGameSession();
   const { pathname } = useLocation();
   const screen = pathname.split("/")[1] || "entry";
@@ -70,7 +70,7 @@ function AppRoutes() {
         />
         <Route
           path="/game"
-          element={game.snapshot?.inProgress
+          element={game.snapshot && (game.snapshot.inProgress || game.matchResult)
             ? <GamePage
                 snapshot={game.snapshot}
                 playerId={game.playerId}

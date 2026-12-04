@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Player, SessionStatus, Snapshot } from "../network/connection";
 import { encodeAsk, encodeSend, encodeTopUp } from "../protocol/gofish";
-import { askActionsForTarget, decodeGoFishView, describeInstruction } from "./gameHelpers";
+import { askActionsForTarget, decodeGoFishView, describeInstruction, poolDrawAction } from "./gameHelpers";
 
 describe("decodeGoFishView", () => {
     it("decodes the private hand, books, public hands, turn, and pool", () => {
@@ -91,5 +91,24 @@ describe("describeInstruction", () => {
     it("tells the responder to say go fish when they hold none of the requested rank", () => {
         expect(describeInstruction([{ payload: encodeSend(1, 0, []) }], ctx))
             .toBe("You don't have any of the cards Maya asked for. Tell them to go fish!");
+    });
+
+    it("skips drawing when the pool is empty and directs the player to end their turn", () => {
+        expect(describeInstruction([
+            { payload: new Uint8Array([5]) },
+            { payload: new Uint8Array([7]) },
+        ], { ...ctx, poolSize: 0 })).toBe("The pool is empty. End your turn.");
+    });
+});
+
+describe("poolDrawAction", () => {
+    const drawAction = { payload: new Uint8Array([5]) };
+
+    it("returns the draw action while cards remain in the pool", () => {
+        expect(poolDrawAction([drawAction], 1)).toBe(drawAction);
+    });
+
+    it("does not return a draw action when the pool is empty", () => {
+        expect(poolDrawAction([drawAction], 0)).toBeUndefined();
     });
 });

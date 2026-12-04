@@ -22,6 +22,11 @@ export function actionsOfType<T extends HasPayload>(actions: T[], ...types: numb
     return actions.filter((action) => types.includes(action.payload[0]));
 }
 
+export function poolDrawAction<T extends HasPayload>(actions: T[], poolSize: number | undefined): T | undefined {
+    if (poolSize === 0) return undefined;
+    return actionsOfType(actions, ActionType.Draw)[0];
+}
+
 // Ask payload: [Ask, fromOrder, toOrder, rank]
 export function askActionsForTarget<T extends HasPayload>(
     actions: T[],
@@ -48,6 +53,7 @@ export function askActionsForTarget<T extends HasPayload>(
 export type InstructionContext = {
     isMyTurn: boolean;
     requesterName: string; // Who asked for cards
+    poolSize?: number;
 };
 
 export function describeInstruction(actions: HasPayload[], ctx: InstructionContext): string {
@@ -67,9 +73,12 @@ export function describeInstruction(actions: HasPayload[], ctx: InstructionConte
     }
     if (has(ActionType.Catch)) return "A catch is available. Choose it to continue.";
     if (has(ActionType.TopUp)) return "Your hand is empty. Draw a card from the pool.";
+    if (has(ActionType.Draw) && ctx.poolSize === 0) {
+        return has(ActionType.EndTurn) ? "The pool is empty. End your turn." : "The pool is empty, so skip drawing.";
+    }
     if (has(ActionType.Draw)) return "Go fish: draw a card from the pool.";
     if (has(ActionType.Ask)) return "Choose an opponent, then a rank to ask for.";
-    if (has(ActionType.PlaceBook)) return "Place your completed book or end your turn.";
+    if (has(ActionType.PlaceBook)) return "Place your completed book.";
     if (has(ActionType.EndTurn)) return "End your turn.";
     return "Choose an available action to continue.";
 }

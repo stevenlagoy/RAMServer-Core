@@ -4,13 +4,14 @@ import RulesDialog from "../RulesDialog";
 import type { Snapshot } from "../../network/connection";
 import type { LegalActionSpec } from "../../protocol/gen/ramserver/v1/ramserver_pb";
 import { rankLabels } from "../../protocol/gofish";
-import { ActionType, actionsOfType, askActionsForTarget, responseCardIds } from "../../utils/gameHelpers";
+import { ActionType, actionsOfType, askActionsForTarget, poolDrawAction, responseCardIds } from "../../utils/gameHelpers";
 import styles from "./GameActions.module.scss";
 
 type Props = {
     snapshot: Snapshot;
     playerName: string;
     bookCount: number;
+    poolSize: number | undefined;
     isMyTurn: boolean;
     targetPlayerId: string;
     legalActions: LegalActionSpec[];
@@ -25,6 +26,7 @@ export default function GameActions({
     snapshot,
     playerName,
     bookCount,
+    poolSize,
     isMyTurn,
     targetPlayerId,
     legalActions,
@@ -45,7 +47,7 @@ export default function GameActions({
     );
     const availableRanks = [...new Set(targetAskActions.map((action) => action.payload[3]))]
         .sort((first, second) => first - second);
-    const [drawAction] = actionsOfType(legalActions, ActionType.Draw);
+    const drawAction = poolDrawAction(legalActions, poolSize);
     const [dealAction] = actionsOfType(legalActions, ActionType.Deal);
     const bookActions = actionsOfType(legalActions, ActionType.PlaceBook);
     const topUpActions = actionsOfType(legalActions, ActionType.TopUp);

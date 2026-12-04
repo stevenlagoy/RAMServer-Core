@@ -61,7 +61,11 @@ export function useGameSession() {
                     client.requestSessions();
                     break;
                 case "error":
-                    setState((current) => ({ ...current, error: event.message || event.code }));
+                    setState((current) => ({
+                        ...current,
+                        connected: event.code === "ERROR_CODE_AUTH_FAILED" ? false : current.connected,
+                        error: event.message || event.code,
+                    }));
                     break;
                 case "disconnected":
                     setState((current) => ({ ...current, connected: false, error: event.reason }));

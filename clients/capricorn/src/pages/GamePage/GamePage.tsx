@@ -45,7 +45,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
         : "";
     const askActionAvailable = actionsOfType(legalActions, ActionType.Ask).length > 0;
     const requesterName = snapshot.players.find((player) => player.playerId === responseTargetPlayerId)?.displayName ?? "the requesting player";
-    const instruction = describeInstruction(legalActions, { isMyTurn, requesterName });
+    const instruction = describeInstruction(legalActions, { isMyTurn, requesterName, poolSize: gameView?.poolSize });
 
     // Stale or rejected response is retryable
     useEffect(() => setSubmittedKey(""), [error]);
@@ -85,6 +85,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
                 snapshot={snapshot}
                 playerName={displayName}
                 bookCount={gameView?.self.books.length ?? 0}
+                poolSize={gameView?.poolSize}
                 isMyTurn={isMyTurn}
                 targetPlayerId={targetPlayerId}
                 legalActions={legalActions}
