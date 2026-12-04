@@ -14,8 +14,8 @@ export default function EntryPage({ connecting, error, onConnect }: Props) {
         <main className={styles.page} style={{ backgroundImage: `url(${background})` }}>
             <section className={styles.entry}>
                 <img className={styles.emblem} src={capricorn} alt="" draggable={false} />
-                <h1>Capricorn: Go Fish</h1>
-                <p className={styles.intro}>Play Go Fish on RAMServer</p>
+                <h1>Capricorn</h1>
+                <p className={styles.intro}>Connect to RAMServer to choose a game.</p>
                 <ConnectForm connecting={connecting} onConnect={onConnect} />
                 {error && <p className={styles.error} role="alert">{error}</p>}
             </section>

@@ -21,10 +21,11 @@ import {
     errorCodeName,
 } from "../protocol/codec";
 import { describeConnectionFailure, parseServerAddress, WebSocketTransport, type ServerAddress } from "./transport";
+import { GO_FISH_GAME_ID } from "../games/catalog";
 
 export const protocolVersion = "1.2";
-export const goFishGameId = "gofish";
-export const hostedServer = "wss://ramserver-core.cloud.run/connect";
+export const goFishGameId = GO_FISH_GAME_ID;
+export const hostedServer = "wss://ramserver-core-staging-80752473398.us-east5.run.app/connect";
 export const localServer = "127.0.0.1:8080";
 
 export { SessionStatus };
@@ -353,9 +354,9 @@ export class NetworkClient {
         this.reconnectToken = reconnectToken;
     }
 
-    joinSession(sessionId = "", createNew = false, privateSession = false): void {
+    joinSession(sessionId = "", createNew = false, privateSession = false, gameId = goFishGameId): void {
         this.send(createJoinSessionRequest(this.nextSequence(), {
-            gameId: goFishGameId,
+            gameId,
             sessionId,
             createNew,
             privateSession,
@@ -383,8 +384,8 @@ export class NetworkClient {
         this.send(createLegalActionsRequest(this.nextSequence(), this.sessionId));
     }
 
-    requestSessions(): void {
-        this.send(createListSessionsRequest(this.nextSequence(), goFishGameId));
+    requestSessions(gameId = goFishGameId): void {
+        this.send(createListSessionsRequest(this.nextSequence(), gameId));
     }
 
     requestHistory(): void {

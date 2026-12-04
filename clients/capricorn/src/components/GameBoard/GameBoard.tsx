@@ -3,7 +3,7 @@ import Player from "../Player";
 import PlayingCard from "../PlayingCard";
 import TextBox from "../TextBox";
 import type { Snapshot } from "../../network/connection";
-import { cardForId, describeRecentAction, type GoFishView } from "../../utils/gameHelpers";
+import { cardForId, describeRecentAction, goFishPlayerOrder, type GoFishView } from "../../utils/gameHelpers";
 import { useEffect, useState, type CSSProperties } from "react";
 import styles from "./GameBoard.module.scss";
 
@@ -33,10 +33,7 @@ export default function GameBoard({
     onDropCard,
 }: Props) {
     const playerOrder = snapshot.seatOrder;
-    const dealerId = snapshot.players.find((player) => player.role.toLowerCase() === "dealer")?.playerId;
-    const gamePlayerOrder = dealerId && playerOrder.includes(dealerId)
-        ? [...playerOrder.filter((id) => id !== dealerId), dealerId]
-        : playerOrder;
+    const gamePlayerOrder = goFishPlayerOrder(playerOrder, snapshot.players);
     const participantCount = playerOrder.length;
     const ownOrder = Math.max(0, playerOrder.indexOf(playerId));
     const players = playerOrder

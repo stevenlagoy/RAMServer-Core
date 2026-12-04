@@ -15,9 +15,9 @@ import {
     type ClientMessage,
     type ServerMessage,
 } from "./gen/ramserver/v1/ramserver_pb";
+import { GO_FISH_GAME_ID } from "../games/catalog";
 
 export const PROTOCOL_VERSION = "1.2";
-export const GO_FISH_GAME_ID = "gofish";
 
 export function encodeClientMessage(message: ClientMessage): Uint8Array {
     return toBinary(ClientMessageSchema, message);

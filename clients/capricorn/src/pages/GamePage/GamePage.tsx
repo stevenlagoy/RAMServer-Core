@@ -6,11 +6,16 @@ import GameBoard from "../../components/GameBoard";
 import PlayerHand from "../../components/PlayerHand";
 import type { Snapshot } from "../../network/connection";
 import type { LegalActionSpec } from "../../protocol/gen/ramserver/v1/ramserver_pb";
+import { CHESS_GAME_ID, TTT_GAME_ID, ULTIMATE_TTT_GAME_ID } from "../../games/catalog";
+import ChessGame from "../../games/chess/ChessGame";
+import TicTacToeGame from "../../games/tictactoe/TicTacToeGame";
+import UltimateTicTacToeGame from "../../games/ultimatetictactoe/UltimateTicTacToeGame";
 import {
     ActionType,
     actionsOfType,
     decodeGoFishView,
     describeInstruction,
+    goFishPlayerOrder,
     responseCardIds,
 } from "../../utils/gameHelpers";
 import styles from "./GamePage.module.scss";
@@ -31,6 +36,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
     const [responseSelection, setResponseSelection] = useState<{ key: string; cardIds: number[] }>({ key: "", cardIds: [] });
     const targetPlayerId = targetSelection.version === snapshot.version ? targetSelection.playerId : "";
     const seatOrder = snapshot.seatOrder;
+    const gamePlayerOrder = goFishPlayerOrder(seatOrder, snapshot.players);
     const isMyTurn = snapshot.activePlayerId === playerId;
     const gameView = decodeGoFishView(snapshot.view);
     const needsDeal = isMyTurn && actionsOfType(legalActions, ActionType.Deal).length > 0;
@@ -41,7 +47,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
         : "";
     const selectedResponseCardIds = responseSelection.key === responseKey ? responseSelection.cardIds : [];
     const responseTargetPlayerId = responseAction
-        ? seatOrder[responseAction.payload[1]] ?? ""
+        ? gamePlayerOrder[responseAction.payload[2]] ?? ""
         : "";
     const askActionAvailable = actionsOfType(legalActions, ActionType.Ask).length > 0;
     const requesterName = snapshot.players.find((player) => player.playerId === responseTargetPlayerId)?.displayName ?? "the requesting player";
@@ -77,6 +83,46 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
         if (requestedCardIds.every((requestedId) => cardIds.includes(requestedId))) {
             submitResponse();
         }
+    }
+
+    if (snapshot.gameId === TTT_GAME_ID) {
+        return (
+            <TicTacToeGame
+                snapshot={snapshot}
+                playerId={playerId}
+                legalActions={legalActions}
+                error={error}
+                onLeave={onLeave}
+                onAction={onAction}
+            />
+        );
+    }
+
+    if (snapshot.gameId === ULTIMATE_TTT_GAME_ID) {
+        return (
+            <UltimateTicTacToeGame
+                snapshot={snapshot}
+                playerId={playerId}
+                legalActions={legalActions}
+                error={error}
+                onLeave={onLeave}
+                onAction={onAction}
+            />
+        );
+    }
+
+    if (snapshot.gameId === CHESS_GAME_ID) {
+        return (
+            <ChessGame
+                snapshot={snapshot}
+                playerId={playerId}
+                displayName={displayName}
+                legalActions={legalActions}
+                error={error}
+                onLeave={onLeave}
+                onAction={onAction}
+            />
+        );
     }
 
     return (

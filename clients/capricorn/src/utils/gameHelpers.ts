@@ -22,6 +22,16 @@ export function actionsOfType<T extends HasPayload>(actions: T[], ...types: numb
     return actions.filter((action) => types.includes(action.payload[0]));
 }
 
+export function goFishPlayerOrder(
+    seatOrder: string[],
+    players: { playerId: string; role: string }[],
+): string[] {
+    const dealerId = players.find((player) => player.role.toLowerCase() === "dealer")?.playerId;
+    return dealerId && seatOrder.includes(dealerId)
+        ? [...seatOrder.filter((playerId) => playerId !== dealerId), dealerId]
+        : seatOrder;
+}
+
 export function poolDrawAction<T extends HasPayload>(actions: T[], poolSize: number | undefined): T | undefined {
     if (poolSize === 0) return undefined;
     return actionsOfType(actions, ActionType.Draw)[0];

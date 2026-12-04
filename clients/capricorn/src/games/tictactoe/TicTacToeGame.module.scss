@@ -1,0 +1,121 @@
+@use "../../styles/colors" as colors;
+
+.page {
+    position: relative;
+    width: 100%;
+    height: 100svh;
+    min-height: 480px;
+    overflow: hidden;
+    color: colors.$card-black;
+    background-color: colors.$paper;
+    background-position: center;
+    background-size: cover;
+}
+
+.header {
+    position: absolute;
+    z-index: 2;
+    top: 12px;
+    right: 16px;
+    left: 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.players,
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.player,
+.turnFlag,
+.joinToken {
+    display: grid;
+    gap: 3px;
+    min-height: 42px;
+    box-sizing: border-box;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: colors.$paper-light;
+    box-shadow: 0 2px 8px colors.$paint-shadow;
+}
+
+.player span { display: flex; align-items: center; gap: 5px; color: colors.$ink-muted; font-size: 11px; }
+.player span img { width: 18px; height: 18px; object-fit: contain; }
+.player strong { font-size: 14px; }
+.activePlayer { outline: 2px solid colors.$brand-green-25; }
+.turnFlag { align-content: center; font-size: 13px; font-weight: 700; }
+.joinToken { align-content: center; font-size: 12px; font-weight: 700; }
+
+.secondaryButton,
+.primaryButton {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+.secondaryButton { color: colors.$card-black; background: colors.$paper-light; }
+.primaryButton { color: colors.$paper-light; background: colors.$brand-green-25; }
+.secondaryButton:hover, .primaryButton:hover { filter: brightness(.94); }
+
+.boardArea { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.board {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: min(78vw, 58svh, 560px);
+    aspect-ratio: 1;
+    padding: 6px;
+    border-radius: 10px;
+    background: #355342;
+    box-shadow: 0 8px 26px colors.$paint-shadow;
+}
+
+.cell {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    padding: 7%;
+    border: 0;
+    border-radius: 5px;
+    background: colors.$paper-light;
+    cursor: pointer;
+}
+
+.cell:disabled { cursor: default; }
+.cell:focus-visible { outline: 4px solid #f4c542; outline-offset: -5px; }
+.winningCell { box-shadow: inset 0 0 0 5px #f4c542; }
+.mark { width: 80%; height: 80%; object-fit: contain; pointer-events: none; }
+
+.invalidView { width: 280px; padding: 18px; border-radius: 6px; background: colors.$paper-light; text-align: center; }
+.actions { position: absolute; right: 16px; bottom: 16px; left: 16px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.error { position: absolute; z-index: 4; top: 78px; left: 50%; max-width: min(90vw, 620px); padding: 8px 14px; border: 1px solid colors.$card-red; border-radius: 5px; background: colors.$paper-light; color: colors.$card-red; transform: translateX(-50%); }
+
+@media (max-width: 760px) {
+    .header { right: 8px; left: 8px; gap: 5px; }
+    .players { align-items: flex-start; flex-direction: column; gap: 4px; }
+    .player, .turnFlag, .joinToken { min-height: 33px; padding: 4px 8px; }
+    .player span { font-size: 9px; }
+    .player span img { width: 14px; height: 14px; }
+    .player strong, .turnFlag { font-size: 11px; }
+    .toolbar { align-items: flex-end; flex-direction: column; gap: 4px; }
+    .joinToken { font-size: 10px; }
+    .toolbar .secondaryButton { min-height: 33px; padding: 0 9px; font-size: 11px; }
+    .board { width: min(88vw, 56svh, 560px); gap: 4px; padding: 4px; }
+    .actions { right: 8px; bottom: 9px; left: 8px; gap: 6px; }
+    .secondaryButton, .primaryButton { min-height: 36px; padding: 0 10px; font-size: 12px; }
+}
+
+@media (max-height: 600px) and (min-width: 761px) {
+    .board { width: min(62vw, 56svh, 520px); }
+    .actions { bottom: 8px; }
+}

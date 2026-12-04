@@ -44,9 +44,7 @@
     }
 
     > .requestedCard {
-        box-sizing: border-box;
-        border: 3px solid colors.$card-red;
-        border-radius: 4px;
+        filter: drop-shadow(0 0 3px #ffd34d);
     }
 }
 

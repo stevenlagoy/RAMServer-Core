@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { NetworkClient, type Snapshot } from "../network/connection";
+import { useCallback, useEffect, useState } from "react";
+import { NetworkClient, goFishGameId, type Snapshot } from "../network/connection";
 import type { LegalActionSpec, MatchResult, SessionInfo } from "../protocol/gen/ramserver/v1/ramserver_pb";
 
 type SessionState = {
@@ -36,7 +36,6 @@ export function useGameSession() {
                     break;
                 case "authenticated":
                     setState((current) => ({ ...current, playerId: event.playerId, error: "" }));
-                    client.requestSessions();
                     break;
                 case "state":
                     setState((current) => ({
@@ -58,7 +57,6 @@ export function useGameSession() {
                     break;
                 case "left":
                     setState((current) => ({ ...current, snapshot: null, matchResult: null, legalActions: [] }));
-                    client.requestSessions();
                     break;
                 case "error":
                     setState((current) => ({
@@ -98,13 +96,25 @@ export function useGameSession() {
         setState(initialState);
     }
 
+    const refreshSessions = useCallback((gameId = goFishGameId) => {
+        setState((current) => ({ ...current, sessions: [] }));
+        client.requestSessions(gameId);
+    }, [client]);
+    const quickJoin = useCallback((gameId = goFishGameId) => client.joinSession("", false, false, gameId), [client]);
+    const createSession = useCallback((privateSession: boolean, gameId = goFishGameId) => {
+        client.joinSession("", true, privateSession, gameId);
+    }, [client]);
+    const joinSession = useCallback((sessionIdOrToken: string, gameId = goFishGameId) => {
+        client.joinSession(sessionIdOrToken, false, false, gameId);
+    }, [client]);
+
     return {
         ...state,
         connect,
-        refreshSessions: () => client.requestSessions(),
-        quickJoin: () => client.joinSession(),
-        createSession: (privateSession: boolean) => client.joinSession("", true, privateSession),
-        joinSession: (sessionIdOrToken: string) => client.joinSession(sessionIdOrToken),
+        refreshSessions,
+        quickJoin,
+        createSession,
+        joinSession,
         setReady: (ready: boolean) => client.setReady(ready),
         leaveSession: () => client.leaveSession(),
         disconnect,

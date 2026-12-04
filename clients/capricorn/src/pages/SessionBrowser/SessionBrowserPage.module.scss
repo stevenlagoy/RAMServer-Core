@@ -26,6 +26,12 @@
     @include ui.title;
 }
 
+.welcome {
+    margin: 8px 0 0;
+    color: colors.$ink-muted;
+    font-size: 13px;
+}
+
 .online,
 .offline {
     padding: 8px 12px;
@@ -77,6 +83,10 @@
         color: colors.$paper-light;
         background: colors.$card-black;
     }
+}
+
+.footer {
+    gap: 18px;
 }
 
 @media (max-width: 760px) {

@@ -29,7 +29,7 @@
     @include ui.panel;
     max-width: 760px;
     max-height: calc(100svh - 130px);
-    overflow: hidden;
+    overflow-y: auto;
     margin: auto;
 }
 
@@ -56,6 +56,55 @@
     font-weight: 700;
 }
 
+.invite {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 18px 0;
+    padding: 14px 16px;
+    border: 1px solid colors.$card-black;
+    border-radius: 4px;
+    background: colors.$paper-light;
+}
+
+.inviteDetails {
+    min-width: 0;
+}
+
+.inviteLabel {
+    display: block;
+    margin-bottom: 6px;
+    color: colors.$card-black;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.joinToken {
+    display: block;
+    color: colors.$card-black;
+    font-size: 15px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.copyButton {
+    @include ui.secondary-button;
+    flex: 0 0 auto;
+}
+
+.copyButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.copyStatus {
+    margin: -10px 0 12px;
+    color: colors.$card-black;
+    font-size: 12px;
+}
+
 .error {
     @include ui.error-message;
     max-width: 760px;
@@ -71,5 +120,11 @@
 @media (max-width: 430px) {
     .header h1 {
         font-size: 34px;
+    }
+
+    .invite {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
     }
 }

@@ -1,4 +1,5 @@
 import PlayerRoster from "../../components/PlayerRoster";
+import { CHESS_GAME_ID, TTT_GAME_ID, ULTIMATE_TTT_GAME_ID } from "../../games/catalog";
 import type { Snapshot } from "../../network/connection";
 import type { MatchResult } from "../../protocol/gen/ramserver/v1/ramserver_pb";
 import styles from "./MatchResultPage.module.scss";
@@ -29,7 +30,15 @@ export default function MatchResultPage({ result, snapshot, onReturn }: Props) {
                         winnerIds={[...winnerIds]}
                     />
                 )}
-                <p className={styles.note}>Book totals are not included in the current client-facing match result.</p>
+                <p className={styles.note}>
+                    {snapshot?.gameId === CHESS_GAME_ID
+                        ? "Chess results follow server-side match rules."
+                        : snapshot?.gameId === TTT_GAME_ID
+                            ? "Tic Tac Toe results follow server-side match rules."
+                            : snapshot?.gameId === ULTIMATE_TTT_GAME_ID
+                                ? "Ultimate Tic Tac Toe results follow server-side match rules."
+                                : "Book totals are not included in the current client-facing match result."}
+                </p>
                 <button className={styles.returnButton} onClick={onReturn}>Return to the harbor</button>
             </section>
         </div>
