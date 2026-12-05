@@ -107,3 +107,10 @@ type Annotator interface {
 type OwnerRoleAssigner interface {
 	OwnerRole() Role
 }
+
+// Optional interface for a Game which decides what happens when a member
+// leaves or disconnects mid-match. Returns the state after the member is gone.
+// If Outcome reports that state as terminal, the session ends the match.
+type LeaveHandler interface {
+	OnMemberLeave(state GameState, memberID string) GameState
+}

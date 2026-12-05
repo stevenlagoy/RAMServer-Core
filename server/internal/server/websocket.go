@@ -11,12 +11,18 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
-func NewWebSocketHandler(config ServerConfig, games *game.Registry) http.Handler {
-	sessions := session.NewSessionStore(context.TODO())
+func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.Registry, adminHandler http.Handler) http.Handler {
+	sessions := session.NewSessionStore(ctx)
+	players := newIdentities()
+	hub := config.Hub
+	if hub == nil {
+		hub = NewHub()
+	}
+	hub.attach(sessions)
+	config.Hub = hub
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
-		CheckOrigin:     func(*http.Request) bool { return true },
 	}
 	mux := http.NewServeMux()
 
@@ -29,6 +35,9 @@ func NewWebSocketHandler(config ServerConfig, games *game.Registry) http.Handler
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("RAMServer-Core is running"))
 	})
+	if adminHandler != nil {
+		mux.Handle("/v1/", adminHandler)
+	}
 
 	// Websocket endpoint
 	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +50,10 @@ func NewWebSocketHandler(config ServerConfig, games *game.Registry) http.Handler
 		log.Printf("WebSocket client connected: %s", r.RemoteAddr)
 
 		netConn := transport.NewWebSocketNetConn(conn)
-		NewClient(netConn, config, games, sessions).Run(r.Context())
+		client := NewClient(netConn, config, games, sessions, players)
+		remove := hub.add(client)
+		defer remove()
+		client.Run(r.Context())
 		log.Printf("WebSocket client disconnected: %s", r.RemoteAddr)
 	})
 

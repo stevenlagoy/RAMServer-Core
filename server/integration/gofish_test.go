@@ -172,7 +172,7 @@ func TestGoFishNewOwnerBecomesDealer(t *testing.T) {
 		s.SetReady(ctx, id, true, 2)
 	}
 
-	info, ok := s.Info(ctx)
+	info, ok := s.PublicInfo(ctx)
 	if !ok || info.Status != v1.SessionStatus_SESSION_STATUS_IN_PROGRESS {
 		t.Fatalf("expected the match to start, got %+v", info)
 	}
