@@ -1,5 +1,6 @@
 import background from "@assets/background.png";
 import capricorn from "@assets/capricorn.png";
+import packageJson from "../../../package.json";
 import ConnectForm from "../../components/ConnectForm";
 import styles from "./EntryPage.module.scss";
 
@@ -19,6 +20,7 @@ export default function EntryPage({ connecting, error, onConnect }: Props) {
                 <ConnectForm connecting={connecting} onConnect={onConnect} />
                 {error && <p className={styles.error} role="alert">{error}</p>}
             </section>
+            <small className={styles.version}>Client v{packageJson.version}</small>
         </main>
     );
 }

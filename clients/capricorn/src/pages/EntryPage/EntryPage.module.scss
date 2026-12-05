@@ -9,6 +9,14 @@
     justify-content: center;
 }
 
+.version {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    color: colors.$ink-muted;
+    font-size: 12px;
+}
+
 .entry {
     @include ui.panel;
     position: relative;
