@@ -202,9 +202,14 @@ func (s State) clone() State {
 	// Rebuild card ownership pointers.
 	for i := range cloned.cards {
 		oldHolder := s.cards[i].Holder
-		if oldHolder != nil {
-			cloned.cards[i].Holder = playerMap[oldHolder]
+		if oldHolder == nil || oldHolder == departedHolder {
+			continue
 		}
+		mapped, ok := playerMap[oldHolder]
+		if !ok {
+			panic("Go Fish: card holder is outside the state")
+		}
+		cloned.cards[i].Holder = mapped
 	}
 
 	// Rebuild each player's hand using pointers into cloned.cards.
@@ -677,105 +682,107 @@ func validRequestActions(state State, player *Player) []game.ActionSpec {
 	return legals
 }
 
+// Keep pending steps when the sending player leaves
+func withoutSender(a Action) Action {
+	switch v := a.(type) {
+	case CardResponse:
+		v.from = v.to
+		return v
+	case CardResponseAndTopUp:
+		v.CardResponse.from = v.CardResponse.to
+		return v
+	case EndTurn:
+		v.from = v.to
+		return v
+	case DealCards:
+		v.dealer = v.first
+		return v
+	}
+	return a
+}
+
+// Hold the books placed by departed players
+var departedHolder = &Player{}
+
 func (g *Game) OnMemberLeave(s game.GameState, memberID string) game.GameState {
 	state, ok := s.(State)
 	if !ok {
 		panic("OnMemberLeave received an invalid state type for Go Fish")
 	}
-
-	departingIndex := -1
-	for i := range state.players {
-		if state.players[i].id == memberID {
-			departingIndex = i
-			break
-		}
+	leaving := slices.IndexFunc(state.players, func(p Player) bool { return p.id == memberID })
+	if leaving == -1 {
+		return state // spectator, or a member outside the Go Fish state
 	}
+	count := len(state.players)
 
-	// The member may be a spectator or another session member not
-	// represented in the Go Fish state.
-	if departingIndex == -1 {
-		return state
-	}
-
-	currentTurnID := ""
+	// Decide the rule from the state before the departure
+	initial := state.recentAction == nil && state.turnNumber == 0
+	currentID := ""
 	if current := state.CurrentTurn(); current != nil {
-		currentTurnID = current.id
+		currentID = current.id
+	}
+	turnID := currentID // holder of the true turn once the leaver is gone
+	dropAction, detachSender := false, false
+	recent := state.recentAction
+	switch {
+	case initial:
+		// Nobody has dealt yet; only reindexing is needed
+	case currentID == memberID:
+		turnID = state.players[(leaving+1)%count].id // next player starts fresh
+		dropAction = true
+	case recent != nil && recent.To() != nil && recent.To().id == memberID:
+		dropAction = true // the asked player left; the asker goes again
+	case recent != nil && recent.From() != nil && recent.From().id == memberID:
+		detachSender = true
 	}
 
-	activeID := currentTurnID
+	next := state.clone()
+	old := next.players
+	leaver := &old[leaving]
+	pending := next.recentAction // points into old
 
-	if state.recentAction != nil {
-		if target := state.recentAction.To(); target != nil {
-			activeID = target.id
+	for _, card := range leaver.hand {
+		card.Holder = nil // the hand returns to the pool
+	}
+
+	remaining := make([]Player, 0, count-1)
+	playerMap := make(map[*Player]*Player, count-1)
+	for i := range old {
+		if i == leaving {
+			continue
 		}
-	} else if state.turnNumber == 0 && len(state.players) > 0 {
-		activeID = state.players[len(state.players)-1].id
+		remaining = append(remaining, old[i])
+		k := len(remaining) - 1
+		remaining[k].order = k
+		playerMap[&old[i]] = &remaining[k] // capacity is fixed, so these pointers stay valid
 	}
+	next.players = remaining
 
-	// Find the next remaining player in turn order if the active player
-	// is the one leaving.
-	nextPlayerID := func() string {
-		if next := state.NextTurn(); next != nil && next.id != memberID {
-			return next.id
-		}
-
-		for offset := 1; offset < len(state.players); offset++ {
-			index := (departingIndex + offset) % len(state.players)
-			if state.players[index].id != memberID {
-				return state.players[index].id
-			}
-		}
-
-		return ""
-	}
-
-	if activeID == memberID {
-		activeID = nextPlayerID()
-	}
-
-	if currentTurnID == memberID {
-		currentTurnID = nextPlayerID()
-	}
-
-	newState := state.clone()
-
-	// Return the departing player's cards to the pool.
-	for _, card := range newState.players[departingIndex].hand {
-		card.Holder = nil
-	}
-
-	// Remove the departing player.
-	remaining := make([]Player, 0, len(newState.players)-1)
-	for i := range newState.players {
-		if i != departingIndex {
-			remaining = append(remaining, newState.players[i])
-		}
-	}
-	newState.players = remaining
-
-	// Reindex the remaining players.
-	for i := range newState.players {
-		newState.players[i].order = i
-	}
-
-	// Keep the previous action if its recipient remains. Otherwise,
-	// let turnNumber identify the restored active player.
-	if newState.recentAction != nil {
-		target := newState.recentAction.To()
-		if target == nil || target.id == memberID {
-			newState.recentAction = nil
+	for i := range next.cards {
+		h := next.cards[i].Holder
+		switch {
+		case h == nil:
+		case h == leaver:
+			next.cards[i].Holder = departedHolder // booked cards leave play with their owner
+		default:
+			if mapped, ok := playerMap[h]; ok {
+				next.cards[i].Holder = mapped
+			} // otherwise it is departedHolder from an earlier departure
 		}
 	}
 
-	wasInitialState := state.recentAction == nil && state.turnNumber == 0
-
-	if !wasInitialState {
-		turnID := currentTurnID
-		if newState.recentAction == nil {
-			turnID = activeID
+	next.recentAction = nil
+	if pending != nil && !dropAction {
+		if detachSender {
+			pending = withoutSender(pending)
 		}
-		alignTurnNumber(&newState, turnID)
+		// With the action unbound the turn falls back to turnID, which is why a failure is safe here
+		if rebound, err := next.rebindAction(pending, playerMap, nil); err == nil {
+			next.recentAction = rebound
+		}
 	}
-
-	return newState
+	if !initial {
+		alignTurnNumber(&next, turnID)
+	}
+	return next
 }

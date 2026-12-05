@@ -1247,3 +1247,69 @@ func TestOnMemberLeaveEndsMatchWhenOnePlayerRemains(t *testing.T) {
 		t.Errorf("winner IDs = %v, want [dealer]", got)
 	}
 }
+
+func assertConsistent(t *testing.T, g *Game, s State) {
+	t.Helper()
+	ids := map[string]bool{}
+	for i := range s.players {
+		p := &s.players[i]
+		ids[p.id] = true
+		if p.order != i {
+			t.Errorf("%s has order %d at index %d", p.id, p.order, i)
+		}
+		for _, c := range p.hand {
+			if c.Holder != p {
+				t.Errorf("a card in %s's hand has a different Holder", p.id)
+			}
+		}
+	}
+	_ = s.clone() // panics on dangling pointers
+	if len(s.players) < 2 {
+		return
+	}
+	active := g.ActiveTurn(s)
+	if len(active) != 1 || !ids[active[0]] {
+		t.Fatalf("ActiveTurn = %v, want one remaining player", active)
+	}
+	specs := g.LegalActions(s, active[0])
+	if len(specs) == 0 {
+		t.Errorf("%s is active with no legal actions", active[0])
+	}
+	for _, spec := range specs {
+		a := game.Action{ActorID: active[0], Payload: spec.Payload}
+		if err := g.Validate(s, a); err != nil {
+			t.Errorf("legal action rejected: %v", err)
+		}
+		g.Apply(s, a) // must not panic
+	}
+}
+
+func TestLeaveAtEveryPoint(t *testing.T) {
+	g := &Game{}
+	ids := []string{"a", "b", "c", "d"}
+	roles := map[string]game.Role{"a": game.RolePlayer, "b": game.RolePlayer, "c": game.RolePlayer, "d": RoleDealer}
+	var state game.GameState = g.NewStateWithSeed(ids, roles, 1)
+	for step := 0; step < 60; step++ {
+		s := state.(State)
+		for _, id := range ids {
+			t.Run(fmt.Sprintf("step%d/leave-%s", step, id), func(t *testing.T) {
+				left := g.OnMemberLeave(s, id).(State)
+				assertConsistent(t, g, left)
+				for _, second := range ids { // a second departure must also leave a sound state
+					if second != id {
+						assertConsistent(t, g, g.OnMemberLeave(left, second).(State))
+					}
+				}
+			})
+		}
+		if _, done := g.Outcome(state); done {
+			return
+		}
+		active := g.ActiveTurn(state)[0]
+		specs := g.LegalActions(state, active)
+		if len(specs) == 0 {
+			t.Fatalf("step %d: %s has no legal actions", step, active)
+		}
+		state = g.Apply(state, game.Action{ActorID: active, Payload: specs[0].Payload})
+	}
+}
