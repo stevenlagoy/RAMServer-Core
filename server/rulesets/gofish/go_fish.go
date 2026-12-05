@@ -574,3 +574,25 @@ func validRequestActions(state State, player *Player) []game.ActionSpec {
 	}
 	return legals
 }
+
+func (g *Game) OnMemberLeave(state State, memberID string) State {
+	var player *Player = nil
+	for _, p := range state.players {
+		if p.id == memberID {
+			player = &p
+		}
+	}
+	if player == nil {
+		panic(fmt.Sprintf("a player left who was not a member of this match: %s", memberID))
+	}
+	newState := state.clone()
+	// Put the player's cards into the pool
+	for _, card := range player.hand {
+		for _, c := range newState.cards {
+			if c.symbol() == card.symbol() {
+				c.Holder = nil
+			}
+		}
+	}
+	return newState
+}
