@@ -307,6 +307,13 @@ func (g *Game) ReadyToStart(roster map[string]game.Role, ready map[string]bool) 
 
 func (g *Game) Outcome(s game.GameState) (result game.MatchResult, complete bool) {
 	state := s.(State)
+
+	// A player wins when they are the last remaining participant
+	if len(state.players) == 1 {
+		return game.Result{
+			WinnerIDs: []string{state.players[0].id},
+		}, true
+	}
 	// Play continues as long as any players hold cards or there are cards in the pool
 	if len(state.cardsInPool()) > 0 {
 		return nil, false // Cards left to draw
@@ -576,23 +583,81 @@ func validRequestActions(state State, player *Player) []game.ActionSpec {
 }
 
 func (g *Game) OnMemberLeave(state State, memberID string) State {
-	var player *Player = nil
-	for _, p := range state.players {
-		if p.id == memberID {
-			player = &p
+	newState := state.clone()
+
+	if len(newState.players) <= 1 {
+		return newState
+	}
+
+	// Find the departing player
+	departingIndex := -1
+	for i := range newState.players {
+		if newState.players[i].id == memberID {
+			departingIndex = i
+			break
 		}
 	}
-	if player == nil {
-		panic(fmt.Sprintf("a player left who was not a member of this match: %s", memberID))
+
+	if departingIndex == -1 {
+		panic(fmt.Sprintf(
+			"a player left who was not a member of this match: %s",
+			memberID,
+		))
 	}
-	newState := state.clone()
-	// Put the player's cards into the pool
-	for _, card := range player.hand {
-		for _, c := range newState.cards {
-			if c.symbol() == card.symbol() {
-				c.Holder = nil
+
+	oldTurnNumber := newState.turnNumber
+	oldPlayerCount := len(newState.players)
+	currentIndex := oldTurnNumber % oldPlayerCount
+
+	// Determine whose turn is next
+	targetID := newState.players[currentIndex].id
+
+	if currentIndex == departingIndex { // Current player is leaving
+		for offset := 1; offset < oldPlayerCount; offset++ {
+			nextIndex := (departingIndex + offset) % oldPlayerCount
+			if nextIndex != departingIndex {
+				targetID = newState.players[nextIndex].id
+				break
 			}
 		}
 	}
+
+	// Return the departing player's cards to the pool.
+	for _, card := range newState.players[departingIndex].hand {
+		for i := range newState.cards {
+			if newState.cards[i].symbol() == card.symbol() {
+				newState.cards[i].Holder = nil
+				break
+			}
+		}
+	}
+
+	// Remove the departing player from the game.
+	newState.players = append(
+		newState.players[:departingIndex],
+		newState.players[departingIndex+1:]...,
+	)
+
+	// Reassign player orders
+	for i := range newState.players {
+		newState.players[i].order = i
+	}
+
+	// Find the preserved/next player in the new order
+	targetIndex := -1
+	for i := range newState.players {
+		if newState.players[i].id == targetID {
+			targetIndex = i
+			break
+		}
+	}
+
+	// Adjust turnNumber so its remainder selects targetIndex
+	newPlayerCount := len(newState.players)
+	if newPlayerCount > 0 && targetIndex >= 0 {
+		adjustment := (targetIndex - oldTurnNumber%newPlayerCount + newPlayerCount) % newPlayerCount
+		newState.turnNumber += adjustment
+	}
+
 	return newState
 }
