@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -30,6 +31,7 @@ type ServerConfig struct {
 	OutQueueSize        int           // Number of messages which can be in flight to a client at once: exceeding this will cause the client to be dropped
 	MaxConnectionsOneIP int32         // Maximum connections allowed from the same IP address
 	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat
+	Hub                 *Hub          // Optional control service for administration
 }
 
 // Get the default configuration for a medium-size server
@@ -88,6 +90,11 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 
 	sessions := session.NewSessionStore(ctx)
 	players := newIdentities()
+	hub := config.Hub
+	if hub == nil {
+		hub = NewHub()
+	}
+	hub.attach(sessions)
 
 	go func() {
 		<-ctx.Done()
@@ -128,6 +135,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 
 		release, ok := ipCounts.allow(conn.RemoteAddr(), config.MaxConnectionsOneIP)
 		if !ok {
+			hub.Metrics.Inc(admin.ConnectionsRejectedPerIP)
 			conn.Close()
 			continue
 		}
@@ -136,6 +144,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 		select {
 		case sem <- struct{}{}:
 		default:
+			hub.Metrics.Inc(admin.ConnectionsRejectedFull)
 			conn.SetWriteDeadline(time.Now().Add(time.Second))
 			transport.WriteFrame(conn, transport.EncodeError(0, errors.New("server full")))
 			conn.Close()
@@ -149,7 +158,9 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 			defer wg.Done()
 			defer func() { <-sem }() // Release slot when done
 			defer release()
-			NewClient(conn, config, games, sessions, players).Run(ctx)
+			client := NewClient(conn, config, games, sessions, players)
+			defer hub.add(client)()
+			client.Run(ctx)
 		}(ctx, conn)
 	}
 }
