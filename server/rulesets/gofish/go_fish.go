@@ -17,6 +17,7 @@ type Game struct{}
 
 var _ game.Game = (*Game)(nil) // Compile-time check that Go Fish implements Game
 var _ game.Annotator = (*Game)(nil)
+var _ game.LeaveHandler = (*Game)(nil)
 
 const RoleDealer = "Dealer"
 
@@ -175,17 +176,55 @@ func (s State) decodeClientAction(actorID string, payload []byte) (Action, error
 }
 
 func (s State) clone() State {
-	players := append([]Player(nil), s.players...)
-	for i := range players {
-		players[i].hand = append([]*Card(nil), s.players[i].hand...)
-		players[i].books = append([]Book(nil), s.players[i].books...)
-	}
-	return State{
-		players:      players,
+	cloned := State{
 		turnNumber:   s.turnNumber,
-		cards:        append([]Card(nil), s.cards...),
-		recentAction: s.recentAction,
+		recentAction: nil, // Rebind this separately; see below.
+		players:      make([]Player, len(s.players)),
+		cards:        make([]Card, len(s.cards)),
 	}
+
+	// Copy players without their pointer-bearing hand fields.
+	playerMap := make(map[*Player]*Player, len(s.players))
+	for i := range s.players {
+		cloned.players[i] = s.players[i]
+		cloned.players[i].hand = nil
+		cloned.players[i].books = append([]Book(nil), s.players[i].books...)
+		playerMap[&s.players[i]] = &cloned.players[i]
+	}
+
+	// Copy cards and remember each old card's corresponding new card.
+	cardMap := make(map[*Card]*Card, len(s.cards))
+	for i := range s.cards {
+		cloned.cards[i] = s.cards[i]
+		cardMap[&s.cards[i]] = &cloned.cards[i]
+	}
+
+	// Rebuild card ownership pointers.
+	for i := range cloned.cards {
+		oldHolder := s.cards[i].Holder
+		if oldHolder != nil {
+			cloned.cards[i].Holder = playerMap[oldHolder]
+		}
+	}
+
+	// Rebuild each player's hand using pointers into cloned.cards.
+	for i := range s.players {
+		for _, oldCard := range s.players[i].hand {
+			newCard, ok := cardMap[oldCard]
+			if !ok {
+				panic("Go Fish: player hand references a card outside the deck")
+			}
+			cloned.players[i].hand = append(cloned.players[i].hand, newCard)
+		}
+	}
+
+	var err error
+	cloned.recentAction, err = cloned.rebindAction(s.recentAction, playerMap, cardMap)
+	if err != nil {
+		panic(fmt.Sprintf("Go Fish: failed to clone recent action: %v", err))
+	}
+
+	return cloned
 }
 
 func (s State) bindAction(action Action) Action {
@@ -252,11 +291,13 @@ func (s *State) deal() {
 func (s *State) transfer(from, to *Player, requested []*Card) {
 	for _, wanted := range requested {
 		for i, held := range from.hand {
-			if held.symbol() == wanted.symbol() {
-				from.hand = append(from.hand[:i], from.hand[i+1:]...)
-				to.hand = append(to.hand, held)
-				break
+			if held.symbol() != wanted.symbol() {
+				continue
 			}
+			from.hand = append(from.hand[:i], from.hand[i+1:]...)
+			to.hand = append(to.hand, held)
+			held.Holder = to
+			break
 		}
 	}
 	from.handSize, to.handSize = len(from.hand), len(to.hand)
@@ -280,6 +321,9 @@ func (g *Game) AllowsOutOfTurn(_ game.GameState, a game.Action) bool {
 func (g *Game) ActiveTurn(s game.GameState) []string {
 	state := s.(State)
 	if state.recentAction == nil {
+		if len(state.players) == 0 {
+			return []string{}
+		}
 		return []string{state.players[len(state.players)-1].id}
 	}
 	return []string{state.recentAction.To().id}
@@ -310,9 +354,12 @@ func (g *Game) Outcome(s game.GameState) (result game.MatchResult, complete bool
 
 	// A player wins when they are the last remaining participant
 	if len(state.players) == 1 {
-		return game.Result{
-			WinnerIDs: []string{state.players[0].id},
-		}, true
+		books := map[*Player]int{
+			&state.players[0]: 0,
+		}
+		score := len(state.players[0].books)
+		books[&state.players[0]] = score
+		return &Outcome{books: books}, true
 	}
 	// Play continues as long as any players hold cards or there are cards in the pool
 	if len(state.cardsInPool()) > 0 {
@@ -325,8 +372,9 @@ func (g *Game) Outcome(s game.GameState) (result game.MatchResult, complete bool
 	} // No players have any cards, the game is over
 	// Score players by their number of books
 	books := make(map[*Player]int, len(state.players))
-	for _, player := range state.players {
-		books[&player] = len(player.books)
+	for i := range state.players {
+		player := &state.players[i]
+		books[player] = len(player.books)
 	}
 	return Outcome{books}, true
 }
@@ -582,14 +630,14 @@ func validRequestActions(state State, player *Player) []game.ActionSpec {
 	return legals
 }
 
-func (g *Game) OnMemberLeave(state State, memberID string) State {
-	newState := state.clone()
-
-	if len(newState.players) <= 1 {
-		return newState
+func (g *Game) OnMemberLeave(s game.GameState, memberID string) game.GameState {
+	state, ok := s.(State)
+	if !ok {
+		panic("OnMemberLeave received an invalid state type for Go Fish")
 	}
 
-	// Find the departing player
+	newState := state.clone()
+
 	departingIndex := -1
 	for i := range newState.players {
 		if newState.players[i].id == memberID {
@@ -599,65 +647,34 @@ func (g *Game) OnMemberLeave(state State, memberID string) State {
 	}
 
 	if departingIndex == -1 {
-		panic(fmt.Sprintf(
-			"a player left who was not a member of this match: %s",
-			memberID,
-		))
-	}
-
-	oldTurnNumber := newState.turnNumber
-	oldPlayerCount := len(newState.players)
-	currentIndex := oldTurnNumber % oldPlayerCount
-
-	// Determine whose turn is next
-	targetID := newState.players[currentIndex].id
-
-	if currentIndex == departingIndex { // Current player is leaving
-		for offset := 1; offset < oldPlayerCount; offset++ {
-			nextIndex := (departingIndex + offset) % oldPlayerCount
-			if nextIndex != departingIndex {
-				targetID = newState.players[nextIndex].id
-				break
-			}
-		}
+		panic("Go Fish: departing member not found")
 	}
 
 	// Return the departing player's cards to the pool.
 	for _, card := range newState.players[departingIndex].hand {
-		for i := range newState.cards {
-			if newState.cards[i].symbol() == card.symbol() {
-				newState.cards[i].Holder = nil
-				break
-			}
+		card.Holder = nil
+	}
+
+	// Build a new slice so existing pointers cannot silently refer to
+	// different players after removal.
+	remaining := make([]Player, 0, len(newState.players)-1)
+	for i := range newState.players {
+		if i != departingIndex {
+			remaining = append(remaining, newState.players[i])
 		}
 	}
 
-	// Remove the departing player from the game.
-	newState.players = append(
-		newState.players[:departingIndex],
-		newState.players[departingIndex+1:]...,
-	)
+	newState.players = remaining
 
-	// Reassign player orders
+	// Reindex players.
 	for i := range newState.players {
 		newState.players[i].order = i
 	}
 
-	// Find the preserved/next player in the new order
-	targetIndex := -1
-	for i := range newState.players {
-		if newState.players[i].id == targetID {
-			targetIndex = i
-			break
-		}
-	}
-
-	// Adjust turnNumber so its remainder selects targetIndex
-	newPlayerCount := len(newState.players)
-	if newPlayerCount > 0 && targetIndex >= 0 {
-		adjustment := (targetIndex - oldTurnNumber%newPlayerCount + newPlayerCount) % newPlayerCount
-		newState.turnNumber += adjustment
-	}
+	// Rebind recentAction to the new player slice.
+	// The departing player may be referenced by the previous action,
+	// so handle that case separately.
+	newState.recentAction = nil
 
 	return newState
 }

@@ -144,9 +144,9 @@ type State struct {
 
 func (s State) cardsInPool() []*Card {
 	pool := make([]*Card, 0, len(s.cards))
-	for _, card := range s.cards {
-		if card.Holder == nil {
-			pool = append(pool, &card)
+	for i := range s.cards {
+		if s.cards[i].Holder == nil {
+			pool = append(pool, &s.cards[i])
 		}
 	}
 	return pool
@@ -160,10 +160,13 @@ func (s State) topOfPool() *Card {
 }
 
 func (s State) CurrentTurn() *Player {
+	if len(s.players) == 0 {
+		return nil
+	}
 	order := s.turnNumber % len(s.players)
-	for _, player := range s.players {
-		if player.order == order {
-			return &player
+	for i := range s.players {
+		if s.players[i].order == order {
+			return &s.players[i]
 		}
 	}
 	panic("Current turn number is invalid")
@@ -190,9 +193,9 @@ func (s State) NextTurn() *Player {
 
 func (s State) OpponentPlayersOf(player *Player) []*Player {
 	opponents := make([]*Player, 0, len(s.players)-1)
-	for _, opponent := range s.players {
-		if opponent.id != player.id {
-			opponents = append(opponents, &opponent)
+	for i := range s.players {
+		if s.players[i].id != player.id {
+			opponents = append(opponents, &s.players[i])
 		}
 	}
 	return opponents

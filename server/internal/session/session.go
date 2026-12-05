@@ -603,9 +603,6 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if !ok || m.Connected || m.graceGen != e.gen {
 		return // stale: left, resumed, or disconnected again
 	}
-	if s.current != nil && m.Role == game.RolePlayer {
-		s.endMatchOnDisconnect(e.clientID)
-	}
 	s.removeMember(e.clientID)
 }
 
@@ -626,44 +623,60 @@ func (s *Session) removeMember(clientID string) {
 	if !exists {
 		return
 	}
+
 	if m.graceTimer != nil {
 		m.graceTimer.Stop()
 	}
+
 	delete(s.members, clientID)
+
 	for i, id := range s.order {
 		if id == clientID {
 			s.order = append(s.order[:i], s.order[i+1:]...)
 			break
 		}
 	}
+
 	s.stateVersion++
+
 	if len(s.members) == 0 {
 		s.emptied = true
 		if s.onEmpty != nil {
-			s.onEmpty() // the store removes this Session and cancels its context
+			s.onEmpty()
 		}
 		return
 	}
+
 	if s.current == nil {
 		s.promoteOwner()
 	}
+
 	if s.current != nil {
 		if h, ok := s.Game.(game.LeaveHandler); ok {
+			// Games with custom departure rules decide how their state changes.
 			s.current.State = h.OnMemberLeave(s.current.State, clientID)
-		}
-		if result, done := s.current.Outcome(); done {
+
+			if result, done := s.current.Outcome(); done {
+				s.broadcastState("", 0)
+				s.endMatch(result, transport.EndForfeit)
+				return
+			}
+		} else {
+			// Games without custom departure rules end when a participant leaves.
 			s.broadcastState("", 0)
-			s.endMatch(result, transport.EndForfeit)
+			s.endMatchOnDisconnect(clientID)
 			return
 		}
 	}
+
 	if s.current == nil && s.readyToStart() {
-		if err := s.startMatch("", 0); err != nil { // the leaver was the last member not ready
+		if err := s.startMatch("", 0); err != nil {
 			slog.Error("failed to start match", "session_id", s.ID, "error", err)
 			s.broadcastUnsolicitedState()
 		}
 		return
 	}
+
 	s.broadcastUnsolicitedState()
 }
 

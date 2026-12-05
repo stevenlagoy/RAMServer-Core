@@ -118,7 +118,7 @@ func (c *Client) connectionClosed(ctx context.Context) {
 	if !c.authenticated || !c.players.release(c.ID, c) {
 		return
 	}
-	if c.kicked.Load() {
+	if c.kicked.Load() || c.session == nil || ctx.Err() != nil {
 		return
 	}
 	if c.session != nil {

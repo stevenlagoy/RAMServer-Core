@@ -1020,32 +1020,48 @@ func TestOutcomeCoversOngoingWinAndTieCases(t *testing.T) {
 }
 
 func testState(alice, bob, dealer, pool []*Card) State {
-	players := []Player{
-		{PlayerOutsideView: PlayerOutsideView{id: "alice", order: 0}},
-		{PlayerOutsideView: PlayerOutsideView{id: "bob", order: 1}},
-		{PlayerOutsideView: PlayerOutsideView{id: "dealer", order: 2}},
+	inputs := [][]*Card{alice, bob, dealer, pool}
+
+	// Copy every card into the deck before taking any pointers into it.
+	totalCards := 0
+	for _, cards := range inputs {
+		totalCards += len(cards)
 	}
-	hands := [][]*Card{alice, bob, dealer}
-	for i, hand := range hands {
-		players[i].hand = hand
-		players[i].handSize = len(hand)
-		for _, card := range hand {
-			card.Holder = &players[i]
+
+	state := State{
+		players: []Player{
+			{PlayerOutsideView: PlayerOutsideView{id: "alice", order: 0}},
+			{PlayerOutsideView: PlayerOutsideView{id: "bob", order: 1}},
+			{PlayerOutsideView: PlayerOutsideView{id: "dealer", order: 2}},
+		},
+		cards: make([]Card, 0, totalCards),
+	}
+
+	offsets := make([]int, len(inputs))
+	for i, cards := range inputs {
+		offsets[i] = len(state.cards)
+		for _, card := range cards {
+			copy := *card
+			copy.Holder = nil
+			state.cards = append(state.cards, copy)
 		}
 	}
-	cards := append([]Card(nil), dereferenceCards(alice)...)
-	cards = append(cards, dereferenceCards(bob)...)
-	cards = append(cards, dereferenceCards(dealer)...)
-	cards = append(cards, dereferenceCards(pool)...)
-	return State{players: players, cards: cards}
-}
 
-func dereferenceCards(cards []*Card) []Card {
-	out := make([]Card, 0, len(cards))
-	for _, card := range cards {
-		out = append(out, *card)
+	// Hands must reference the actual cards in state.cards.
+	for playerIndex := range state.players {
+		player := &state.players[playerIndex]
+		input := inputs[playerIndex]
+
+		for cardIndex := range input {
+			card := &state.cards[offsets[playerIndex]+cardIndex]
+			card.Holder = player
+			player.hand = append(player.hand, card)
+		}
+
+		player.handSize = len(player.hand)
 	}
-	return out
+
+	return state
 }
 
 func TestOutcomeReportsHighestBookCount(t *testing.T) {
@@ -1091,7 +1107,7 @@ func TestOnMemberLeaveReturnsCardsToPoolAndRemovesPlayer(t *testing.T) {
 	beforePoolSize := len(state.cardsInPool())
 	beforeAliceHandSize := len(state.players[0].hand)
 
-	next := (&Game{}).OnMemberLeave(state, "alice")
+	next := (&Game{}).OnMemberLeave(state, "alice").(State)
 
 	if len(next.players) != 2 {
 		t.Fatalf("player count = %d, want 2", len(next.players))
