@@ -15,6 +15,7 @@ import (
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	pb "github.com/stevenlagoy/ramserver-core/server/gen/ramserver/v1"
+	"github.com/stevenlagoy/ramserver-core/server/internal/match"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
@@ -502,6 +503,10 @@ func (g *spectatorGame) Roles() []game.RoleSpec {
 	return []game.RoleSpec{{Name: game.RolePlayer, Min: 1, Max: 1}, {Name: game.RoleSpectator}}
 }
 
+func (g *spectatorGame) OnMemberLeave(state game.GameState, clientID string) game.GameState {
+	return state
+}
+
 // reasonGame ends its match with a winner and a game-defined termination reason
 type reasonGame struct{ StubGame.StubGame }
 
@@ -600,8 +605,16 @@ func TestMatchResultCarriesReasonAndTurnsAndIsKeptInHistory(t *testing.T) {
 		result := f.next(t).GetMatchResult()
 		winners := result.GetWinnerPlayerIds()
 		if result == nil || result.GetDraw() || len(winners) != 1 || winners[0] != "a" ||
-			result.GetTerminationReason() != "TEST_REASON" || result.GetTurns() != 4 {
+			result.GetTerminationReason() != "TEST_REASON" || result.GetTurns() != 4 ||
+			result.GetRandomSeed() == 0 {
 			t.Fatalf("%s: unexpected MatchResult %v", name, result)
+		}
+		if name == "a" {
+			matchSeed := result.GetRandomSeed()
+			history := s.History(ctx)
+			if len(history) != 1 || history[0].RandomSeed != matchSeed {
+				t.Fatalf("finished match seed = %d, history = %+v", matchSeed, history)
+			}
 		}
 	}
 
@@ -612,6 +625,24 @@ func TestMatchResultCarriesReasonAndTurnsAndIsKeptInHistory(t *testing.T) {
 	if h := history[0]; h.Draw || h.TerminationReason != "TEST_REASON" || h.Turns != 4 || h.SessionID != "s1" ||
 		len(h.WinnerPlayerIDs) != 1 || h.WinnerPlayerIDs[0] != "a" {
 		t.Fatalf("unexpected history entry %+v", h)
+	}
+	recorded := s.history[0]
+	if recorded.Seed == 0 || len(recorded.Actions) != 4 ||
+		len(recorded.RosterOrder) != 2 || recorded.Roles["a"] != game.RolePlayer {
+		t.Fatalf("incomplete replay record: %+v", recorded)
+	}
+	replayed, err := match.ReplayMatch(
+		s.Game,
+		recorded.RosterOrder,
+		recorded.Roles,
+		recorded.Seed,
+		recorded.Actions,
+	)
+	if err != nil {
+		t.Fatalf("ReplayMatch: %v", err)
+	}
+	if replayed.Turns != recorded.Turns {
+		t.Fatalf("replayed turns = %d, want %d", replayed.Turns, recorded.Turns)
 	}
 }
 
@@ -718,5 +749,129 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 
 	if err := s.GenerateJoinToken(ctx, "outsider", 7); err == nil {
 		t.Fatal("expected an error for a non-member")
+	}
+}
+
+// hostGame gives the owner a host role, and lets anyone act at any time
+type hostGame struct{ StubGame.StubGame }
+
+func (g *hostGame) OwnerRole() game.Role { return "host" }
+
+func (g *hostGame) Roles() []game.RoleSpec {
+	return []game.RoleSpec{{Name: game.RolePlayer, Max: 2}, {Name: "host", Max: 1}}
+}
+
+func (g *hostGame) AllowsOutOfTurn(game.GameState, game.Action) bool { return true }
+
+func (g *hostGame) OnMemberLeave(state game.GameState, clientID string) game.GameState { return state }
+
+// An owner who leaves mid-match is replaced in their role once the match ends
+func TestOwnerRoleIsReassignedAfterTheMatch(t *testing.T) {
+	s, ctx := startSession(t, &hostGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b", "c")
+	s.Leave(ctx, "a")
+
+	roleOfB := func() (string, transport.SessionStatus) {
+		info, _ := s.PublicInfo(ctx)
+		return info.Players[0].Role, info.Status
+	}
+	if role, _ := roleOfB(); role != "player" {
+		t.Fatalf("role during the match = %s, want player", role)
+	}
+	version := senders["b"].next(t).GetStateUpdate().GetStateVersion()
+	for i := range uint64(4) {
+		s.Submit(ctx, game.Action{ID: 10 + i, ActorID: "b", Payload: []byte("NoOp")}, s.ID, version+i, senders["b"])
+	}
+	if role, status := roleOfB(); role != "host" || status != transport.StatusWaiting {
+		t.Fatalf("after the match: role = %s, status = %v; want host, waiting", role, status)
+	}
+}
+
+// connectedIn reports whether id is a member and whether it's connected
+func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (member, connected bool) {
+	t.Helper()
+	info, ok := s.PublicInfo(ctx)
+	if !ok {
+		t.Fatal("session did not answer Info")
+	}
+	for _, p := range info.Players {
+		if p.PlayerID == id {
+			return true, p.Connected
+		}
+	}
+	return false, false
+}
+
+// Resuming cancels the earlier grace timer
+func TestResumeCancelsGracePeriod(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	a := newFakeSender()
+	if err := s.Join(ctx, "a", "Alice", 1, a); err != nil {
+		t.Fatal(err)
+	}
+	a.next(t)
+
+	s.Disconnect(ctx, "a", a, 50*time.Millisecond)
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || connected {
+		t.Fatalf("after disconnecting: member = %v, connected = %v; want a member shown disconnected", member, connected)
+	}
+
+	resumed := newFakeSender()
+	if err := s.Resume(ctx, "a", "token", 7, resumed); err != nil {
+		t.Fatal(err)
+	}
+	if auth := resumed.next(t); auth.GetAuthResponse().GetSessionId() != s.ID || auth.GetInReplyTo() != 7 {
+		t.Fatalf("expected the AuthResponse to 7 naming the session first, got %v", auth)
+	}
+	if state := resumed.next(t); state.GetStateUpdate() == nil || state.GetInReplyTo() != 0 {
+		t.Fatalf("expected the current state next, unsolicited, got %v", state)
+	}
+
+	s.Disconnect(ctx, "a", resumed, time.Minute)
+	time.Sleep(150 * time.Millisecond) // past the first grace period
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || connected {
+		t.Fatalf("after disconnecting again: member = %v, connected = %v; want a member shown disconnected", member, connected)
+	}
+}
+
+// A replaced connection closing doesn't disconnect the player
+func TestDisconnectFromReplacedConnectionIsIgnored(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	old := newFakeSender()
+	if err := s.Join(ctx, "a", "Alice", 1, old); err != nil {
+		t.Fatal(err)
+	}
+	old.next(t)
+	if err := s.Resume(ctx, "a", "token", 2, newFakeSender()); err != nil {
+		t.Fatal(err)
+	}
+
+	s.Disconnect(ctx, "a", old, time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || !connected {
+		t.Fatalf("member = %v, connected = %v; want a connected member", member, connected)
+	}
+}
+
+// A player without a seat can't resume into the session
+func TestResumeWithoutSeatFails(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	if err := s.Resume(ctx, "nobody", "token", 1, newFakeSender()); !errors.Is(err, ErrNotInSession) {
+		t.Fatalf("err = %v, want ErrNotInSession", err)
+	}
+}
+
+// A spectator whose grace period ends is removed without ending the match
+func TestSpectatorExpiryKeepsMatchRunning(t *testing.T) {
+	s, ctx := startSession(t, &spectatorGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b")
+
+	s.Disconnect(ctx, "b", senders["b"], time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if member, _ := connectedIn(t, s, ctx, "b"); member {
+		t.Fatal("spectator b should have been removed")
+	}
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress {
+		t.Fatalf("status = %v, want the match still in progress", info.Status)
 	}
 }

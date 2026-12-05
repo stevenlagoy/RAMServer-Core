@@ -13,6 +13,7 @@ import (
 
 func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.Registry, adminHandler http.Handler) http.Handler {
 	sessions := session.NewSessionStore(ctx)
+	players := newIdentities()
 	hub := config.Hub
 	if hub == nil {
 		hub = NewHub()
@@ -22,6 +23,19 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			// Allow non-browser clients that don't send an Origin header
+			if origin == "" {
+				return true
+			}
+			allowedOrigins := map[string]bool{
+				"http://localhost:5173": true,
+				"http://127.0.0.1:5173": true,
+			}
+
+			return allowedOrigins[origin]
+		},
 	}
 	mux := http.NewServeMux()
 
@@ -49,7 +63,7 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 		log.Printf("WebSocket client connected: %s", r.RemoteAddr)
 
 		netConn := transport.NewWebSocketNetConn(conn)
-		client := NewClient(netConn, config, games, sessions)
+		client := NewClient(netConn, config, games, sessions, players)
 		remove := hub.add(client)
 		defer remove()
 		client.Run(r.Context())

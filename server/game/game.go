@@ -22,10 +22,10 @@ type Game interface {
 	// Lists every role this game defines, and how many of each a session may hold
 	Roles() []RoleSpec
 
-	// Returns the initial GameState for a fresh Match. rosterOrder lists
-	// participant IDs in a meaningful order (like join order). roles maps
-	// each participant ID to their assigned Role. See StubGame for pattern
-	NewState(rosterOrder []string, roles map[string]Role) GameState
+	// Returns the initial GameState for a fresh Match using the server-supplied seed.
+	// Deterministic games may ignore seed. rosterOrder lists participant IDs in a
+	// meaningful order and roles maps each participant ID to their assigned Role.
+	NewStateWithSeed(rosterOrder []string, roles map[string]Role, seed int64) GameState
 
 	// Returns the actions memberID may currently take. Used to answer clients'
 	// requests for possible moves, and to validate moves before applying them.
@@ -44,7 +44,7 @@ type Game interface {
 
 	// Reports whether state is a finished match, and how it ended if so. Should
 	// return false as long as play is continuing.
-	Outcome(state GameState) (result MatchResult, ok bool)
+	Outcome(state GameState) (result MatchResult, complete bool)
 
 	// Reports whether a lobby may begin a match, given its roster and each member's
 	// ready flag. May depend on number of players present, number ready to start,
@@ -100,4 +100,17 @@ type OutOfTurnActions interface {
 // StateUpdate.annotations. Must depend only on state and memberID
 type Annotator interface {
 	Annotations(state GameState, memberID string) map[string]string
+}
+
+// Optional interface for games that require the session owner to receive a
+// particular role. If omitted, the session assigns roles from Roles() order.
+type OwnerRoleAssigner interface {
+	OwnerRole() Role
+}
+
+// Optional interface for a Game which decides what happens when a member
+// leaves or disconnects mid-match. Returns the state after the member is gone.
+// If Outcome reports that state as terminal, the session ends the match.
+type LeaveHandler interface {
+	OnMemberLeave(state GameState, memberID string) GameState
 }
