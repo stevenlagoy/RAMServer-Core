@@ -1072,3 +1072,162 @@ func TestOutcomeReportsHighestBookCount(t *testing.T) {
 		t.Errorf("TerminationReason() = %q, want no-cards reason", outcome.TerminationReason())
 	}
 }
+
+func TestOnMemberLeaveReturnsCardsToPoolAndRemovesPlayer(t *testing.T) {
+	state := testState(
+		[]*Card{
+			{Suit: Spades, Rank: Ace},
+			{Suit: Hearts, Rank: King},
+		},
+		[]*Card{
+			{Suit: Diamonds, Rank: Three},
+		},
+		[]*Card{
+			{Suit: Clubs, Rank: Queen},
+		},
+		nil,
+	)
+
+	beforePoolSize := len(state.cardsInPool())
+	beforeAliceHandSize := len(state.players[0].hand)
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+
+	if len(next.players) != 2 {
+		t.Fatalf("player count = %d, want 2", len(next.players))
+	}
+
+	for _, player := range next.players {
+		if player.id == "alice" {
+			t.Fatal("departing player alice was not removed")
+		}
+	}
+
+	if got, want := len(next.cardsInPool()), beforePoolSize+beforeAliceHandSize; got != want {
+		t.Errorf("pool size = %d, want %d", got, want)
+	}
+
+	if len(next.players[0].hand) != 1 || len(next.players[1].hand) != 1 {
+		t.Errorf("remaining hand sizes = %d, %d; want 1, 1",
+			len(next.players[0].hand), len(next.players[1].hand))
+	}
+
+	if next.players[0].id != "bob" || next.players[1].id != "dealer" {
+		t.Errorf("remaining players = %q, %q; want bob, dealer",
+			next.players[0].id, next.players[1].id)
+	}
+
+	for i, player := range next.players {
+		if player.order != i {
+			t.Errorf("%s has order %d, want %d", player.id, player.order, i)
+		}
+	}
+}
+
+func TestOnMemberLeaveDoesNotMutatePreviousState(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	originalPlayerCount := len(state.players)
+	originalPoolSize := len(state.cardsInPool())
+	originalAliceHandSize := len(state.players[0].hand)
+
+	_ = (&Game{}).OnMemberLeave(state, "alice")
+
+	if len(state.players) != originalPlayerCount {
+		t.Errorf("original player count changed to %d", len(state.players))
+	}
+
+	if got := len(state.cardsInPool()); got != originalPoolSize {
+		t.Errorf("original pool size changed to %d, want %d", got, originalPoolSize)
+	}
+
+	if got := len(state.players[0].hand); got != originalAliceHandSize {
+		t.Errorf("original alice hand size changed to %d, want %d",
+			got, originalAliceHandSize)
+	}
+}
+
+func TestOnMemberLeavePreservesCurrentTurnWhenAnotherPlayerLeaves(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 1 // Bob's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "bob" {
+		t.Errorf("ActiveTurn() = %v, want [bob]", active)
+	}
+}
+
+func TestOnMemberLeaveAdvancesTurnWhenCurrentPlayerLeaves(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 1 // Bob's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "bob")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "dealer" {
+		t.Errorf("ActiveTurn() = %v, want [dealer]", active)
+	}
+}
+
+func TestOnMemberLeavePreservesTurnAcrossWraparound(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 2 // Dealer's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "dealer" {
+		t.Errorf("ActiveTurn() = %v, want [dealer]", active)
+	}
+}
+
+func TestOnMemberLeaveEndsMatchWhenOnePlayerRemains(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		nil,
+		nil,
+	)
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+	next = (&Game{}).OnMemberLeave(next, "bob")
+
+	result, complete := (&Game{}).Outcome(next)
+	if !complete {
+		t.Fatal("Outcome() reported an incomplete match with one player remaining")
+	}
+
+	outcome, ok := result.(Outcome)
+	if !ok {
+		t.Fatalf("Outcome() returned %T, want gofish.Outcome", result)
+	}
+
+	if got := outcome.GetWinnerIDs(); len(got) != 1 || got[0] != "dealer" {
+		t.Errorf("winner IDs = %v, want [dealer]", got)
+	}
+}
