@@ -561,7 +561,7 @@ func (s *Session) promoteOwner() {
 }
 
 func (s *Session) handleLeave(l *leaveMsg) {
-	s.removeMember(l.clientID)
+	s.removeMember(l.clientID, false)
 }
 
 func (s *Session) handleDisconnect(d *disconnectMsg) {
@@ -603,22 +603,20 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if !ok || m.Connected || m.graceGen != e.gen {
 		return // stale: left, resumed, or disconnected again
 	}
-	s.removeMember(e.clientID)
+	s.removeMember(e.clientID, true)
 }
 
 // Ends the match with every other player as the winner
 func (s *Session) endMatchOnDisconnect(clientID string) {
-	var winners []string
-	for _, id := range s.current.RosterOrder {
-		if m, ok := s.members[id]; ok && id != clientID && m.Role == game.RolePlayer {
-			winners = append(winners, id)
-		}
-	}
-	s.endMatch(game.Result{WinnerIDs: winners, Reason: disconnectTermination}, transport.EndDisconnect)
+	// Without a LeaveHandler, terminate without inventing a winner
+	s.endMatch(
+		game.Result{Reason: disconnectTermination},
+		transport.EndDisconnect,
+	)
 }
 
 // Removes clientID; the Session stops once it's empty
-func (s *Session) removeMember(clientID string) {
+func (s *Session) removeMember(clientID string, disconnected bool) {
 	m, exists := s.members[clientID]
 	if !exists {
 		return
@@ -653,25 +651,43 @@ func (s *Session) removeMember(clientID string) {
 
 	if s.current != nil {
 		if h, ok := s.Game.(game.LeaveHandler); ok {
-			// Games with custom departure rules decide how their state changes.
+			// Let the game decide how the departure affects its state.
 			s.current.State = h.OnMemberLeave(s.current.State, clientID)
 
 			if result, done := s.current.Outcome(); done {
-				s.broadcastState("", 0)
-				s.endMatch(result, transport.EndForfeit)
+				reason := transport.EndForfeit
+				if disconnected {
+					reason = transport.EndDisconnect
+				}
+
+				// endMatch broadcasts the MatchResult and waiting state.
+				s.endMatch(result, reason)
 				return
 			}
 		} else {
-			// Games without custom departure rules end when a participant leaves.
-			s.broadcastState("", 0)
-			s.endMatchOnDisconnect(clientID)
+			// Without a LeaveHandler, the server conservatively ends
+			// the match because it cannot infer the role's significance.
+			if disconnected {
+				s.endMatchOnDisconnect(clientID)
+			} else {
+				s.endMatch(
+					game.Result{
+						Reason: game.TerminationReason("FORFEIT"),
+					},
+					transport.EndForfeit,
+				)
+			}
 			return
 		}
 	}
 
 	if s.current == nil && s.readyToStart() {
 		if err := s.startMatch("", 0); err != nil {
-			slog.Error("failed to start match", "session_id", s.ID, "error", err)
+			slog.Error(
+				"failed to start match",
+				"session_id", s.ID,
+				"error", err,
+			)
 			s.broadcastUnsolicitedState()
 		}
 		return
@@ -812,6 +828,7 @@ func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndRea
 	s.history = append(s.history, MatchResult{
 		Turns:       s.current.Turns,
 		Result:      result,
+		EndReason:   reason,
 		Seed:        s.current.Seed,
 		RosterOrder: append([]string(nil), s.current.RosterOrder...),
 		Roles:       cloneRoles(s.current.Roles),

@@ -202,11 +202,11 @@ func testUnresumedPlayerIsRemovedAfterGrace(t *testing.T, addr string) {
 	if result == nil || result.GetReason() != pb.MatchEndReason_MATCH_END_REASON_DISCONNECT {
 		t.Fatalf("expected a MatchResult with MATCH_END_REASON_DISCONNECT, got %v", resp)
 	}
-	if winners := result.GetWinnerPlayerIds(); len(winners) != 1 || winners[0] != bobID || result.GetDraw() {
-		t.Fatalf("expected Bob to win, got %v", result)
+	if winners := result.GetWinnerPlayerIds(); len(winners) != 0 || !result.GetDraw() {
+		t.Fatalf("expected no declared winner for a game without LeaveHandler, got %v", result)
 	}
-	expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING) // the match is over
-	if players := expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING).GetPlayers(); len(players) != 1 || players[0].GetPlayerId() != bobID {
+	state := expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING)
+	if players := state.GetPlayers(); len(players) != 1 || players[0].GetPlayerId() != bobID {
 		t.Fatalf("expected Alice removed, got %v", players)
 	}
 

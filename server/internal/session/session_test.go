@@ -503,6 +503,10 @@ func (g *spectatorGame) Roles() []game.RoleSpec {
 	return []game.RoleSpec{{Name: game.RolePlayer, Min: 1, Max: 1}, {Name: game.RoleSpectator}}
 }
 
+func (g *spectatorGame) OnMemberLeave(state game.GameState, clientID string) game.GameState {
+	return state
+}
+
 // reasonGame ends its match with a winner and a game-defined termination reason
 type reasonGame struct{ StubGame.StubGame }
 
@@ -758,6 +762,8 @@ func (g *hostGame) Roles() []game.RoleSpec {
 }
 
 func (g *hostGame) AllowsOutOfTurn(game.GameState, game.Action) bool { return true }
+
+func (g *hostGame) OnMemberLeave(state game.GameState, clientID string) game.GameState { return state }
 
 // An owner who leaves mid-match is replaced in their role once the match ends
 func TestOwnerRoleIsReassignedAfterTheMatch(t *testing.T) {

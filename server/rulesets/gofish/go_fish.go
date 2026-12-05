@@ -320,13 +320,55 @@ func (g *Game) AllowsOutOfTurn(_ game.GameState, a game.Action) bool {
 
 func (g *Game) ActiveTurn(s game.GameState) []string {
 	state := s.(State)
-	if state.recentAction == nil {
-		if len(state.players) == 0 {
-			return []string{}
-		}
-		return []string{state.players[len(state.players)-1].id}
+
+	if len(state.players) == 0 {
+		return []string{}
 	}
-	return []string{state.recentAction.To().id}
+
+	if state.recentAction == nil {
+		// Before the first deal, the dealer acts first.
+		if state.turnNumber == 0 {
+			return []string{state.players[len(state.players)-1].id}
+		}
+
+		// After play has begun, turnNumber identifies the active player
+		// when there is no more recent action.
+		if current := state.CurrentTurn(); current != nil {
+			return []string{current.id}
+		}
+
+		return []string{}
+	}
+
+	target := state.recentAction.To()
+	if target == nil {
+		return []string{}
+	}
+
+	return []string{target.id}
+}
+
+func alignTurnNumber(state *State, playerID string) {
+	if len(state.players) == 0 || playerID == "" {
+		return
+	}
+
+	player, exists := state.playerByID(playerID)
+	if !exists {
+		return
+	}
+
+	playerCount := len(state.players)
+	currentOrder := state.turnNumber % playerCount
+	offset := (player.order - currentOrder + playerCount) % playerCount
+
+	state.turnNumber += offset
+
+	// A zero turn number with no recent action represents the initial
+	// dealer phase. Preserve a nonzero value when restoring a later turn.
+	if state.turnNumber == 0 {
+		state.turnNumber = playerCount
+	}
 }
 
 func (g *Game) ReadyToStart(roster map[string]game.Role, ready map[string]bool) bool {
@@ -359,7 +401,7 @@ func (g *Game) Outcome(s game.GameState) (result game.MatchResult, complete bool
 		}
 		score := len(state.players[0].books)
 		books[&state.players[0]] = score
-		return &Outcome{books: books}, true
+		return Outcome{books: books}, true
 	}
 	// Play continues as long as any players hold cards or there are cards in the pool
 	if len(state.cardsInPool()) > 0 {
@@ -409,11 +451,16 @@ A player may:
 */
 func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec {
 	state := s.(State)
-	if state.recentAction == nil {
+	if state.recentAction == nil && state.turnNumber == 0 {
+		if len(state.players) == 0 {
+			return []game.ActionSpec{}
+		}
+
 		dealer := state.players[len(state.players)-1]
 		if dealer.id != playerID {
 			return []game.ActionSpec{}
 		}
+
 		return []game.ActionSpec{{
 			Payload:     (DealCards{dealer: &dealer, first: &state.players[0]}).Encode(),
 			Description: "Deal cards",
@@ -602,7 +649,7 @@ func (g *Game) LegalActions(s game.GameState, playerID string) []game.ActionSpec
 			Payload:     EndTurn{player, state.NextTurn(), state.turnNumber + 1}.Encode(),
 			Description: "End your turn",
 		}}
-	case DealCards, EndTurn: // True turn after dealing, or the start of a new turn
+	case nil, DealCards, EndTurn: // True turn after dealing, or the start of a new turn
 		if heldBooks := player.ValidHeldBooks(); len(heldBooks) > 0 {
 			return []game.ActionSpec{{
 				Payload: PlaceBook{
@@ -636,45 +683,99 @@ func (g *Game) OnMemberLeave(s game.GameState, memberID string) game.GameState {
 		panic("OnMemberLeave received an invalid state type for Go Fish")
 	}
 
-	newState := state.clone()
-
 	departingIndex := -1
-	for i := range newState.players {
-		if newState.players[i].id == memberID {
+	for i := range state.players {
+		if state.players[i].id == memberID {
 			departingIndex = i
 			break
 		}
 	}
 
+	// The member may be a spectator or another session member not
+	// represented in the Go Fish state.
 	if departingIndex == -1 {
-		panic("Go Fish: departing member not found")
+		return state
 	}
+
+	currentTurnID := ""
+	if current := state.CurrentTurn(); current != nil {
+		currentTurnID = current.id
+	}
+
+	activeID := currentTurnID
+
+	if state.recentAction != nil {
+		if target := state.recentAction.To(); target != nil {
+			activeID = target.id
+		}
+	} else if state.turnNumber == 0 && len(state.players) > 0 {
+		activeID = state.players[len(state.players)-1].id
+	}
+
+	// Find the next remaining player in turn order if the active player
+	// is the one leaving.
+	nextPlayerID := func() string {
+		if next := state.NextTurn(); next != nil && next.id != memberID {
+			return next.id
+		}
+
+		for offset := 1; offset < len(state.players); offset++ {
+			index := (departingIndex + offset) % len(state.players)
+			if state.players[index].id != memberID {
+				return state.players[index].id
+			}
+		}
+
+		return ""
+	}
+
+	if activeID == memberID {
+		activeID = nextPlayerID()
+	}
+
+	if currentTurnID == memberID {
+		currentTurnID = nextPlayerID()
+	}
+
+	newState := state.clone()
 
 	// Return the departing player's cards to the pool.
 	for _, card := range newState.players[departingIndex].hand {
 		card.Holder = nil
 	}
 
-	// Build a new slice so existing pointers cannot silently refer to
-	// different players after removal.
+	// Remove the departing player.
 	remaining := make([]Player, 0, len(newState.players)-1)
 	for i := range newState.players {
 		if i != departingIndex {
 			remaining = append(remaining, newState.players[i])
 		}
 	}
-
 	newState.players = remaining
 
-	// Reindex players.
+	// Reindex the remaining players.
 	for i := range newState.players {
 		newState.players[i].order = i
 	}
 
-	// Rebind recentAction to the new player slice.
-	// The departing player may be referenced by the previous action,
-	// so handle that case separately.
-	newState.recentAction = nil
+	// Keep the previous action if its recipient remains. Otherwise,
+	// let turnNumber identify the restored active player.
+	if newState.recentAction != nil {
+		target := newState.recentAction.To()
+		if target == nil || target.id == memberID {
+			newState.recentAction = nil
+		}
+	}
+
+	wasInitialState := state.recentAction == nil && state.turnNumber == 0
+
+	if !wasInitialState {
+		turnID := currentTurnID
+		if newState.recentAction == nil {
+			turnID = activeID
+		}
+		alignTurnNumber(&newState, turnID)
+	}
 
 	return newState
 }
