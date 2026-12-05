@@ -30,6 +30,7 @@ type ServerConfig struct {
 	PingInterval        time.Duration // Interval between keep-alive pings sent to a connection
 	OutQueueSize        int           // Number of messages which can be in flight to a client at once: exceeding this will cause the client to be dropped
 	MaxConnectionsOneIP int32         // Maximum connections allowed from the same IP address
+	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat
 	Hub                 *Hub          // Optional control service for administration
 }
 
@@ -44,6 +45,7 @@ func DefaultConfig() ServerConfig {
 		PingInterval:        10 * time.Second, // Keep under ReadTimeout
 		OutQueueSize:        32,               // Messages queued per client before it's dropped as too slow
 		MaxConnectionsOneIP: 4,
+		ReconnectGrace:      15 * time.Second,
 	}
 }
 
@@ -87,6 +89,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 	var wg sync.WaitGroup
 
 	sessions := session.NewSessionStore(ctx)
+	players := newIdentities()
 	hub := config.Hub
 	if hub == nil {
 		hub = NewHub()
@@ -155,7 +158,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 			defer wg.Done()
 			defer func() { <-sem }() // Release slot when done
 			defer release()
-			client := NewClient(conn, config, games, sessions)
+			client := NewClient(conn, config, games, sessions, players)
 			defer hub.add(client)()
 			client.Run(ctx)
 		}(ctx, conn)

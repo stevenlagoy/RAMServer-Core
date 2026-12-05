@@ -13,6 +13,7 @@ import (
 
 func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.Registry, adminHandler http.Handler) http.Handler {
 	sessions := session.NewSessionStore(ctx)
+	players := newIdentities()
 	hub := config.Hub
 	if hub == nil {
 		hub = NewHub()
@@ -49,7 +50,7 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 		log.Printf("WebSocket client connected: %s", r.RemoteAddr)
 
 		netConn := transport.NewWebSocketNetConn(conn)
-		client := NewClient(netConn, config, games, sessions)
+		client := NewClient(netConn, config, games, sessions, players)
 		remove := hub.add(client)
 		defer remove()
 		client.Run(r.Context())
