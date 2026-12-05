@@ -724,7 +724,7 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 // connectedIn reports whether id is a member and whether it's connected
 func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (member, connected bool) {
 	t.Helper()
-	info, ok := s.Info(ctx)
+	info, ok := s.PublicInfo(ctx)
 	if !ok {
 		t.Fatal("session did not answer Info")
 	}
@@ -805,7 +805,7 @@ func TestSpectatorExpiryKeepsMatchRunning(t *testing.T) {
 	if member, _ := connectedIn(t, s, ctx, "b"); member {
 		t.Fatal("spectator b should have been removed")
 	}
-	if info, _ := s.Info(ctx); info.Status != transport.StatusInProgress {
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress {
 		t.Fatalf("status = %v, want the match still in progress", info.Status)
 	}
 }
