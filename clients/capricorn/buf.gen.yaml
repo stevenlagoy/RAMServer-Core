@@ -1,0 +1,12 @@
+version: v2
+
+inputs:
+  - git_repo: https://github.com/stevenlagoy/RAMServer-Core.git
+    branch: main
+    subdir: proto
+
+plugins:
+  - remote: buf.build/bufbuild/es:v2.15.0
+    out: src/protocol/gen
+    opt:
+      - target=ts
