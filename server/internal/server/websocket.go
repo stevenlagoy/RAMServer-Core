@@ -30,8 +30,9 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 				return true
 			}
 			allowedOrigins := map[string]bool{
-				"http://localhost:5173": true,
-				"http://127.0.0.1:5173": true,
+				"http://localhost:5173":                               true,
+				"http://127.0.0.1:5173":                               true,
+				"https://ramserver-capricorn-idhjadsisq-ul.a.run.app": true,
 			}
 
 			return allowedOrigins[origin]
