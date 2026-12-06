@@ -557,7 +557,7 @@ func TestInfoDescribesTheSession(t *testing.T) {
 	}
 	a.next(t)
 
-	info, ok := s.Info(ctx)
+	info, ok := s.PublicInfo(ctx)
 	if !ok || info.SessionID != "s1" || info.GameID != "test" || info.Status != transport.StatusWaiting ||
 		!info.Joinable || info.OwnerPlayerID != "a" || len(info.Players) != 1 || info.Players[0].Role != "player" {
 		t.Fatalf("unexpected info for a waiting session: %+v (ok=%v)", info, ok)
@@ -565,7 +565,7 @@ func TestInfoDescribesTheSession(t *testing.T) {
 
 	s.SetReady(ctx, "a", true, 2) // the stub starts with one ready player
 	a.next(t)
-	if info, _ := s.Info(ctx); info.Status != transport.StatusInProgress || info.Joinable {
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress || info.Joinable {
 		t.Fatalf("a running match must be in progress and not joinable, got %+v", info)
 	}
 }
@@ -576,7 +576,7 @@ func TestFullSessionIsNotJoinableInInfo(t *testing.T) {
 	if err := s.Join(ctx, "a", "", 1, a); err != nil {
 		t.Fatal(err)
 	}
-	if info, _ := s.Info(ctx); info.Joinable {
+	if info, _ := s.PublicInfo(ctx); info.Joinable {
 		t.Fatalf("a session with no free seat is joinable: %+v", info)
 	}
 }
@@ -724,9 +724,9 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 // connectedIn reports whether id is a member and whether it's connected
 func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (member, connected bool) {
 	t.Helper()
-	info, ok := s.Info(ctx)
+	info, ok := s.PublicInfo(ctx)
 	if !ok {
-		t.Fatal("session did not answer Info")
+		t.Fatal("session did not answer PublicInfo")
 	}
 	for _, p := range info.Players {
 		if p.PlayerID == id {
@@ -805,7 +805,7 @@ func TestSpectatorExpiryKeepsMatchRunning(t *testing.T) {
 	if member, _ := connectedIn(t, s, ctx, "b"); member {
 		t.Fatal("spectator b should have been removed")
 	}
-	if info, _ := s.Info(ctx); info.Status != transport.StatusInProgress {
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress {
 		t.Fatalf("status = %v, want the match still in progress", info.Status)
 	}
 }

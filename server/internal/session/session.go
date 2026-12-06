@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/match"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -30,7 +31,9 @@ type Member struct {
 	Sender      Sender
 	Role        game.Role
 	Ready       bool
-	Connected   bool // false while their seat is held for a reconnect
+	Connected   bool  // false while their seat is held for a reconnect
+	Accepted    int64 // actions the game applied for this member
+	Rejected    int64 // actions refused for this member
 
 	graceGen   uint64      // bumped on each disconnect so stale expiries are ignored
 	graceTimer *time.Timer // removes the member when the grace period ends
@@ -54,6 +57,10 @@ type Session struct {
 	Game     game.Game
 	Public   bool
 
+	// Optional counters
+	Metrics *admin.Metrics
+	closed  atomic.Bool // set by Close
+
 	inbox   chan sessionMsg
 	stopped chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
 	onEmpty func()        // set by SessionStore before Run starts; called when the last member leaves
@@ -67,7 +74,9 @@ type Session struct {
 	stateVersion uint64
 	emptied      bool // the last member left, so Run returns instead of handling more messages
 
-	joinToken atomic.Pointer[string]
+	created    time.Time
+	lastActive time.Time
+	joinToken  atomic.Pointer[string]
 }
 
 func (s *Session) setJoinToken(token string) {
@@ -84,7 +93,7 @@ func (s *Session) joinTokenValue() string {
 
 // Creates an empty Session; its creator joins through Join like any other member
 func NewSession(id, gameName string, g game.Game, public bool) *Session {
-	return &Session{
+	s := &Session{
 		ID:           id,
 		GameName:     gameName,
 		Game:         g,
@@ -94,6 +103,9 @@ func NewSession(id, gameName string, g game.Game, public bool) *Session {
 		members:      make(map[string]*Member),
 		stateVersion: 1,
 	}
+	s.created = time.Now()
+	s.lastActive = s.created
+	return s
 }
 
 // Returns current lobby owner
@@ -111,11 +123,13 @@ type sessionMsg struct {
 	setReady          *setReadyMsg
 	submit            *submitMsg
 	legalMoves        *legalMovesMsg
+	publicInfo        *publicInfoMsg
 	info              *infoMsg
 	history           *historyMsg
 	disconnect        *disconnectMsg
 	resume            *resumeMsg
 	expire            *expireMsg
+	closeReq          *closeMsg
 	generateJoinToken *generateJoinTokenMsg
 }
 
@@ -149,7 +163,7 @@ type joinMsg struct {
 	sender      Sender
 	reply       chan error
 }
-type infoMsg struct {
+type publicInfoMsg struct {
 	reply chan transport.SessionInfo
 }
 type historyMsg struct {
@@ -245,12 +259,16 @@ func (m sessionMsg) closeReply() {
 		close(m.join.reply)
 	case m.legalMoves != nil:
 		close(m.legalMoves.reply)
+	case m.publicInfo != nil:
+		close(m.publicInfo.reply)
 	case m.info != nil:
 		close(m.info.reply)
 	case m.history != nil:
 		close(m.history.reply)
 	case m.resume != nil:
 		close(m.resume.reply)
+	case m.generateJoinToken != nil:
+		close(m.generateJoinToken.reply)
 	}
 }
 
@@ -307,9 +325,9 @@ func (s *Session) LegalMoves(ctx context.Context, clientID string) []game.Action
 }
 
 // Returns a snapshot of the session for listings. ok is false if ctx was cancelled or the Session has stopped
-func (s *Session) Info(ctx context.Context) (info transport.SessionInfo, ok bool) {
+func (s *Session) PublicInfo(ctx context.Context) (info transport.SessionInfo, ok bool) {
 	reply := make(chan transport.SessionInfo, 1)
-	if !s.send(ctx, sessionMsg{info: &infoMsg{reply: reply}}) {
+	if !s.send(ctx, sessionMsg{publicInfo: &publicInfoMsg{reply: reply}}) {
 		return transport.SessionInfo{}, false
 	}
 	return await(ctx, s, reply)
@@ -327,17 +345,13 @@ func (s *Session) History(ctx context.Context) []transport.MatchResult {
 
 func (s *Session) GenerateJoinToken(ctx context.Context, clientID string, seq uint64) error {
 	reply := make(chan error, 1)
-
-	if !s.send(ctx, sessionMsg{
-		generateJoinToken: &generateJoinTokenMsg{
-			clientID: clientID,
-			seq:      seq,
-			reply:    reply,
-		},
-	}) {
+	if !s.send(ctx, sessionMsg{generateJoinToken: &generateJoinTokenMsg{
+		clientID: clientID,
+		seq:      seq,
+		reply:    reply,
+	}}) {
 		return s.noReplyErr(ctx)
 	}
-
 	err, ok := await(ctx, s, reply)
 	if !ok {
 		return s.noReplyErr(ctx)
@@ -382,11 +396,9 @@ func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 		req.reply <- err
 		return
 	}
-
 	s.setJoinToken(token)
 	s.stateVersion++
 	s.broadcastState(req.clientID, req.seq)
-
 	req.reply <- nil
 }
 
@@ -395,10 +407,8 @@ func generateJoinToken(sessionID string) (string, error) {
 	if _, err := rand.Read(cryptoBuf); err != nil {
 		return "", err
 	}
-
 	timeBuf := make([]byte, 8)
 	binary.BigEndian.PutUint64(timeBuf, uint64(time.Now().UnixNano()))
-
 	hasher := sha256.New()
 	hasher.Write([]byte(sessionID))
 	hasher.Write(timeBuf)
@@ -447,6 +457,9 @@ func (s *Session) handle(msg sessionMsg) {
 			msg.closeReply()
 		}
 	}()
+	if msg.publicInfo == nil && msg.info == nil { // session inspection is not player activity
+		s.lastActive = time.Now()
+	}
 	switch {
 	case msg.join != nil:
 		s.handleJoin(msg.join)
@@ -458,10 +471,14 @@ func (s *Session) handle(msg sessionMsg) {
 		s.handleSubmit(msg.submit)
 	case msg.legalMoves != nil:
 		s.handleLegalMoves(msg.legalMoves)
+	case msg.publicInfo != nil:
+		s.handlePublicInfo(msg.publicInfo)
 	case msg.info != nil:
 		s.handleInfo(msg.info)
 	case msg.history != nil:
 		s.handleHistory(msg.history)
+	case msg.closeReq != nil:
+		s.handleClose(msg.closeReq)
 	case msg.generateJoinToken != nil:
 		s.handleGenerateJoinToken(msg.generateJoinToken)
 	case msg.disconnect != nil:
@@ -474,13 +491,20 @@ func (s *Session) handle(msg sessionMsg) {
 }
 
 func (s *Session) handleJoin(j *joinMsg) {
+	if s.closed.Load() {
+		s.Metrics.Inc(admin.JoinsRejected)
+		j.reply <- ErrClosed
+		return
+	}
 	if s.current != nil {
 		// TODO: game-defined late-join policy (ie allow only spectators)
+		s.Metrics.Inc(admin.JoinsRejected)
 		j.reply <- ErrAlreadyStarted
 		return
 	}
 	role := s.assignRole()
 	if role == "" {
+		s.Metrics.Inc(admin.JoinsRejected)
 		j.reply <- ErrLobbyFull
 		return
 	}
@@ -488,6 +512,7 @@ func (s *Session) handleJoin(j *joinMsg) {
 		s.order = append(s.order, j.clientID) // only after the join is accepted, so a rejected joiner never gets a turn
 	}
 	s.members[j.clientID] = &Member{ClientID: j.clientID, DisplayName: j.displayName, Sender: j.sender, Role: role, Connected: true}
+	s.Metrics.Inc(admin.JoinsSucceeded)
 	s.stateVersion++
 	j.reply <- nil
 	s.broadcastState(j.clientID, j.seq)
@@ -645,6 +670,7 @@ func (s *Session) startMatch(requesterID string, seq uint64) {
 		roles[id] = m.Role
 	}
 	s.current = match.NewMatch(s.Game, append([]string(nil), s.order...), roles) // copy order
+	s.Metrics.Inc(admin.MatchesStarted)
 	s.broadcastState(requesterID, seq)
 }
 
@@ -656,7 +682,8 @@ func (s *Session) handleSubmit(req *submitMsg) {
 		return
 	}
 
-	if _, ok := s.members[action.ActorID]; !ok {
+	member, ok := s.members[action.ActorID]
+	if !ok {
 		s.rejectAction(req, transport.CodeNotInSession, ErrNotInSession)
 		return
 	}
@@ -678,18 +705,25 @@ func (s *Session) handleSubmit(req *submitMsg) {
 
 	if err := s.current.ApplyAction(action); err != nil {
 		code := transport.CodeIllegalAction
+		counter := admin.ActionsRejectedIllegal
 
 		switch {
 		case errors.Is(err, match.ErrNotYourTurn):
 			code = transport.CodeOutOfTurn
+			counter = admin.ActionsRejectedOutOfTurn
 		case errors.Is(err, game.ErrMalformedAction):
 			code = transport.CodeMalformedMessage
+			counter = admin.ActionsRejectedMalformed
 		}
+		member.Rejected++
+		s.Metrics.Inc(counter)
 
 		s.rejectAction(req, code, err)
 		return
 	}
 
+	member.Accepted++
+	s.Metrics.Inc(admin.ActionsAccepted)
 	s.stateVersion++
 
 	slog.Info("action accepted",
@@ -711,6 +745,7 @@ func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndRea
 	s.history = append(s.history, MatchResult{Turns: s.current.Turns, Result: result, EndReason: reason})
 	s.broadcastMatchEnded(result, s.current.Turns, reason)
 	s.current = nil
+	s.Metrics.Inc(admin.MatchesCompleted)
 	for _, m := range s.members {
 		m.Ready = false // require re-ready before next round
 	}
@@ -726,13 +761,14 @@ func (s *Session) handleLegalMoves(l *legalMovesMsg) {
 	l.reply <- s.current.LegalActions(l.clientID)
 }
 
-func (s *Session) handleInfo(i *infoMsg) {
+func (s *Session) handlePublicInfo(i *publicInfoMsg) {
 	status := transport.StatusWaiting
 	if s.current != nil {
 		status = transport.StatusInProgress
 	}
 	i.reply <- transport.SessionInfo{
 		SessionID:     s.ID,
+		JoinToken:     s.joinTokenValue(),
 		GameID:        s.GameName,
 		Status:        status,
 		Players:       s.players(),
