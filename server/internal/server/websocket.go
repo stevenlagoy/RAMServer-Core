@@ -33,6 +33,7 @@ func NewWebSocketHandler(ctx context.Context, config ServerConfig, games *game.R
 				"http://localhost:5173":                               true,
 				"http://127.0.0.1:5173":                               true,
 				"https://ramserver-capricorn-idhjadsisq-ul.a.run.app": true,
+				"https://capricornsandgophers.website":                true,
 			}
 
 			return allowedOrigins[origin]
