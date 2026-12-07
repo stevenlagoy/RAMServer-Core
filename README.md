@@ -78,10 +78,14 @@ From the repository root:
 docker compose up --build
 ```
 
-Stop the server with `Ctrl+C`. To stop and remove the Compose containers:
+The server listens on `localhost:8080`. Stop it with `Ctrl+C` and remove the container with `docker compose down`.
 
-```sh
-docker compose down
+### 4. Run the server without Docker (faster iteration)
+
+**Linux / macOS (bash)**
+```bash
+cd server
+go run ./cmd/ramserver --addr :8080
 ```
 
 The local server listens on the configured address and port. Check the Compose configuration and [Server Operations](docs/SERVER-OPERATIONS.md) rather than assuming the development port is the same as a hosted deployment.
@@ -90,7 +94,7 @@ The local server listens on the configured address and port. Check the Compose c
 
 ```sh
 cd server
-go run ./cmd/ramserver
+go run .\cmd\ramserver --addr :8080
 ```
 
 On Windows Command Prompt:

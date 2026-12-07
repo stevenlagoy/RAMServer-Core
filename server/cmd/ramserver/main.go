@@ -19,6 +19,7 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/chess"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/gofish"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/tictactoe"
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/ultimatetictactoe"
 )
 
 const defaultAddr = "127.0.0.1:8080"
@@ -40,6 +41,9 @@ func main() {
 	})
 	games.Register("gofish", func() game.Game {
 		return &gofish.Game{}
+	})
+	games.Register("ultimate_tictactoe", func() game.Game {
+		return &ultimatetictactoe.Game{}
 	})
 
 	// Cloud Run supplies PORT. Keep its match records in durable Firestore,
