@@ -30,6 +30,9 @@ WORKDIR /src/server
 RUN adduser -D -u 10001 ramserver
 WORKDIR /app
 COPY --from=build /out/ramserver /app/ramserver
+# A fresh named volume at /app/data can inherit this writable directory's
+# ownership. Pre-existing volumes may still need an ownership adjustment.
+RUN mkdir -p /app/data && chown ramserver:ramserver /app/data
 USER ramserver
 EXPOSE 8080
 ENTRYPOINT ["/app/ramserver"]

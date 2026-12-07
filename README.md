@@ -122,6 +122,17 @@ are kept in `data/pending/` by default.
 See the [SQLite persistence guide](docs/persistence.md) for configuration,
 queries, Docker volume testing, failure recovery, and Firestore-backed Cloud Run deployment.
 
+## SQLite match persistence
+
+The local TCP server creates an embedded SQLite database automatically when it
+starts. No separate database server or manual schema installation is needed.
+When launched from `server/`, the default file is `data/ramserver.sqlite`;
+completed matches and their actions are stored there. Pending recovery records
+are kept in `data/pending/` by default.
+
+See the [SQLite persistence guide](docs/persistence.md) for configuration,
+queries, Docker volume testing, failure recovery, and Firestore-backed Cloud Run deployment.
+
 ## Convenience scripts
 
 - **Operate your own server:** fork the repository, maintain your own deployment, and review [Server Operations](docs/SERVER-OPERATIONS.md).
