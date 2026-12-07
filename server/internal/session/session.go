@@ -628,7 +628,7 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if s.current != nil && m.Role == game.RolePlayer {
 		s.endMatchOnDisconnect(e.clientID)
 	}
-	s.removeMember(e.clientID)
+	s.removeMember(e.clientID, true)
 }
 
 // Ends the match with every other player as the winner
@@ -811,10 +811,6 @@ func (s *Session) startMatch(requesterID string, seq uint64) error {
 		)
 	}
 
-	// Track match creation for administration metrics.
-	if s.Metrics != nil {
-		s.Metrics.Inc(admin.MatchesStarted)
-	}
 	s.broadcastState(requesterID, seq)
 	return nil
 }
@@ -1003,9 +999,33 @@ func (s *Session) saveTerminalMatch(
 	}
 }
 
+// Accepted actions of the current match, in order, for replay
+func (s *Session) acceptedActions() []game.Action {
+	actions := make([]game.Action, 0, len(s.matchActions))
+	for _, a := range s.matchActions {
+		if a.Outcome != persistence.ActionAccepted {
+			continue
+		}
+		actions = append(actions, game.Action{
+			ID:      uint64(a.Seq),
+			ActorID: a.ClientID,
+			Payload: append([]byte(nil), a.Payload...),
+		})
+	}
+	return actions
+}
+
 func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndReason) {
-	s.history = append(s.history, MatchResult{Turns: s.current.Turns, Result: result, EndReason: reason})
-	s.broadcastMatchEnded(result, s.current.Turns, reason)
+	s.history = append(s.history, MatchResult{
+		Turns:       s.current.Turns,
+		Result:      result,
+		EndReason:   reason,
+		Seed:        s.current.Seed,
+		RosterOrder: append([]string(nil), s.current.RosterOrder...),
+		Roles:       cloneRoles(s.current.Roles),
+		Actions:     s.acceptedActions(),
+	})
+	s.broadcastMatchEnded(result, s.current.Turns, reason, s.current.Seed)
 
 	// Persist the completed match.
 	termination := string(result.TerminationReason())

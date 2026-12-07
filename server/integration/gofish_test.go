@@ -32,7 +32,7 @@ func startGoFishMatch(t *testing.T) (*session.Session, context.Context, map[stri
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := session.NewSession("s1", gofish.Name, &goFishIntegrationGame{}, true)
+	s := session.NewSession("s1", gofish.Name, &goFishIntegrationGame{}, true, nil)
 	go s.Run(ctx)
 
 	ids := []string{"alice", "bob", "dealer"}
@@ -126,7 +126,7 @@ func TestGoFishStartsWithDealtHandsAndAcceptsARequest(t *testing.T) {
 func TestGoFishStartsWithASpectator(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true)
+	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true, nil)
 	go s.Run(ctx)
 
 	ids := []string{"dealer", "p1", "p2", "p3", "p4", "p5", "spectator"}
@@ -155,7 +155,7 @@ func TestGoFishStartsWithASpectator(t *testing.T) {
 func TestGoFishNewOwnerBecomesDealer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true)
+	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true, nil)
 	go s.Run(ctx)
 
 	join := func(id string) {
