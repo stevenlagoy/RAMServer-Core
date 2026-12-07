@@ -68,7 +68,9 @@ export default function WaitingRoomPage({ snapshot, playerId, error, onLeave, on
                     </button>
                 </div>
                 {copyStatus && <p className={styles.copyStatus} role="status">{copyStatus}</p>}
-                <PlayerRoster players={snapshot.players} playerId={playerId} />
+                <div className={styles.playerList} role="region" aria-label="Player list" tabIndex={0}>
+                    <PlayerRoster players={snapshot.players} playerId={playerId} />
+                </div>
                 <ReadyToggle
                     ready={ownPlayer?.ready ?? false}
                     playerCount={playerCount}

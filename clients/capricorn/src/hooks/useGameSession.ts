@@ -35,7 +35,17 @@ export function useGameSession() {
                     setState((current) => ({ ...current, connected: true, error: "" }));
                     break;
                 case "authenticated":
-                    setState((current) => ({ ...current, playerId: event.playerId, error: "" }));
+                    setState((current) => {
+                        const sameSession = Boolean(event.sessionId && current.snapshot?.sessionId === event.sessionId);
+                        return {
+                            ...current,
+                            playerId: event.playerId,
+                            snapshot: sameSession ? current.snapshot : null,
+                            legalActions: sameSession ? current.legalActions : [],
+                            matchResult: sameSession ? current.matchResult : null,
+                            error: "",
+                        };
+                    });
                     break;
                 case "state":
                     setState((current) => ({
@@ -62,6 +72,10 @@ export function useGameSession() {
                     setState((current) => ({
                         ...current,
                         connected: event.code === "ERROR_CODE_AUTH_FAILED" ? false : current.connected,
+                        playerId: event.code === "ERROR_CODE_AUTH_FAILED" ? "" : current.playerId,
+                        snapshot: event.code === "ERROR_CODE_AUTH_FAILED" ? null : current.snapshot,
+                        legalActions: event.code === "ERROR_CODE_AUTH_FAILED" ? [] : current.legalActions,
+                        matchResult: event.code === "ERROR_CODE_AUTH_FAILED" ? null : current.matchResult,
                         error: event.message || event.code,
                     }));
                     break;
@@ -83,7 +97,12 @@ export function useGameSession() {
     }, [client, state.playerId, state.snapshot?.activePlayerId, state.snapshot?.inProgress, state.snapshot?.version]);
 
     function connect(displayName: string, address: string) {
-        setState((current) => ({ ...current, displayName: displayName.trim(), error: "" }));
+        setState((current) => ({
+            ...current,
+            connected: false,
+            displayName: displayName.trim(),
+            error: "",
+        }));
         client.connect(address.trim(), displayName.trim());
     }
 
@@ -94,6 +113,10 @@ export function useGameSession() {
     function disconnect() {
         client.close();
         setState(initialState);
+    }
+
+    function clearMatchResult() {
+        setState((current) => ({ ...current, matchResult: null }));
     }
 
     const refreshSessions = useCallback((gameId = goFishGameId) => {
@@ -118,6 +141,7 @@ export function useGameSession() {
         setReady: (ready: boolean) => client.setReady(ready),
         leaveSession: () => client.leaveSession(),
         disconnect,
+        clearMatchResult,
         sendAction,
     };
 }

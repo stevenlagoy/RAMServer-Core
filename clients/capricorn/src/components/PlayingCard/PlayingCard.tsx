@@ -45,6 +45,6 @@ export default function PlayingCard({ imgSrc, name, symbol, selected = false, on
             {image}
         </button>
     ) : (
-        <div className={className}>{image}</div>
+        <div className={className} style={style}>{image}</div>
     );
 }

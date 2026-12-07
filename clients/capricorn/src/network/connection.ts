@@ -25,7 +25,7 @@ import { GO_FISH_GAME_ID } from "../games/catalog";
 
 export const protocolVersion = "1.2";
 export const goFishGameId = GO_FISH_GAME_ID;
-export const hostedServer = "wss://ramserver-core-staging-80752473398.us-east5.run.app/connect";
+export const hostedServer = "https://ramserver-core.cloud.run/connect";
 export const localServer = "127.0.0.1:8080";
 
 export { SessionStatus };
@@ -110,8 +110,9 @@ export class NetworkClient {
     private generation = 0;
     private authRequestSequence = 0;
     private retriedFreshAuth = false;
+    private serverAddress: ServerAddress | null = null;
+    private onTransportFailure: ((reason: string) => void) | null = null;
     private connected = false;
-    private reportedClose = false;
 
     displayName = "";
     serverVersion = "";
@@ -131,9 +132,7 @@ export class NetworkClient {
         } else if (event.type === "authenticated") {
             this.playerId = event.playerId;
             this.reconnectToken = event.reconnectToken;
-            if (event.sessionId) {
-                this.sessionId = event.sessionId;
-            }
+            this.sessionId = event.sessionId;
         } else if (event.type === "state" && event.snapshot.sessionId) {
             this.sessionId = event.snapshot.sessionId;
         } else if (event.type === "left" && event.sessionId === this.sessionId) {
@@ -155,12 +154,14 @@ export class NetworkClient {
             this.playerId = tabStorage.getItem("ramserver.playerId") ?? "";
             this.reconnectToken = tabStorage.getItem("ramserver.reconnectToken") ?? "";
         }
-        this.reportedClose = false;
-        this.sequence = 0;
-        this.authRequestSequence = 0;
-        this.retriedFreshAuth = false;
-        this.generation += 1;
-        const address = typeof addressText === "string" ? parseServerAddress(addressText) : addressText;
+        this.serverAddress = typeof addressText === "string" ? parseServerAddress(addressText) : addressText;
+        this.openTransport(this.serverAddress, ++this.generation);
+    }
+
+    private openTransport(address: ServerAddress, generation: number): void {
+        if (generation !== this.generation) {
+            return;
+        }
 
         let url: string;
         if (address.kind === "websocket") {
@@ -169,31 +170,51 @@ export class NetworkClient {
             url = `ws://${address.host}:${address.port}/connect`;
         }
 
-        this.transport = new WebSocketTransport(url, {
+        this.sequence = 0;
+        this.authRequestSequence = 0;
+        this.retriedFreshAuth = false;
+        this.connected = false;
+
+        let transport: WebSocketTransport;
+        let failed = false;
+        const isCurrent = () => generation === this.generation && this.transport === transport;
+        const fail = (reason: string) => {
+            if (failed || !isCurrent()) {
+                return;
+            }
+            failed = true;
+            this.transport = null;
+            this.onTransportFailure = null;
+            transport.close();
+            this.emit({ type: "disconnected", reason });
+        };
+
+        transport = new WebSocketTransport(url, {
             onOpen: () => {
-                this.connected = true;
+                if (!isCurrent()) return;
                 this.send(createConnectRequest(this.nextSequence()));
             },
             onData: (bytes) => {
+                if (!isCurrent()) return;
                 if (bytes.length === 0) {
-                    this.transport?.send(new Uint8Array());
+                    transport.send(new Uint8Array());
                     return;
                 }
                 this.handleServerMessage(bytes);
             },
-            onClose: () => {
-                if (!this.reportedClose) {
-                    this.reportedClose = true;
-                    this.emit({ type: "disconnected", reason: describeConnectionFailure(address) });
-                }
-            },
-            onError: () => {
-                if (!this.reportedClose) {
-                    this.reportedClose = true;
-                    this.emit({ type: "disconnected", reason: describeConnectionFailure(address) });
-                }
-            },
+            onClose: () => fail(describeConnectionFailure(address)),
+            onError: () => fail(describeConnectionFailure(address)),
         });
+        this.transport = transport;
+        this.onTransportFailure = fail;
+    }
+
+    reconnect(): boolean {
+        if (!this.serverAddress || this.transport) {
+            return false;
+        }
+        this.openTransport(this.serverAddress, ++this.generation);
+        return true;
     }
 
     private nextSequence(): number {
@@ -208,10 +229,12 @@ export class NetworkClient {
         try {
             this.transport.send(encodeClientMessage(message));
         } catch (error) {
-            this.emit({
-                type: "disconnected",
-                reason: error instanceof Error ? error.message : "Could not send message",
-            });
+            const reason = error instanceof Error ? error.message : "Could not send message";
+            if (this.onTransportFailure) {
+                this.onTransportFailure(reason);
+            } else {
+                this.emit({ type: "disconnected", reason });
+            }
         }
     }
 
@@ -296,6 +319,9 @@ export class NetworkClient {
                     this.authenticate();
                     break;
                 }
+                if (error.code === "ERROR_CODE_AUTH_FAILED" && inReplyTo === this.authRequestSequence) {
+                    this.close();
+                }
                 this.emit(error);
                 break;
             case "matchResult":
@@ -338,8 +364,6 @@ export class NetworkClient {
         ));
     }
 
-    // THIS IS A TEMPORARY FIX
-    // TODO: REVERT THIS WHEN RECONNECTING PERSISTENCE IS DONE
     private clearResumeIdentity(): void {
         this.playerId = "";
         this.reconnectToken = "";
@@ -364,24 +388,15 @@ export class NetworkClient {
     }
 
     leaveSession(): void {
-        if (!this.sessionId) {
-            return;
-        }
-        this.send(createLeaveSessionRequest(this.nextSequence(), this.sessionId));
+        this.sendForSession((sequence, sessionId) => createLeaveSessionRequest(sequence, sessionId));
     }
 
     setReady(ready = true): void {
-        if (!this.sessionId) {
-            return;
-        }
-        this.send(createSetReadyRequest(this.nextSequence(), this.sessionId, ready));
+        this.sendForSession((sequence, sessionId) => createSetReadyRequest(sequence, sessionId, ready));
     }
 
     requestLegalActions(): void {
-        if (!this.sessionId) {
-            return;
-        }
-        this.send(createLegalActionsRequest(this.nextSequence(), this.sessionId));
+        this.sendForSession((sequence, sessionId) => createLegalActionsRequest(sequence, sessionId));
     }
 
     requestSessions(gameId = goFishGameId): void {
@@ -389,26 +404,31 @@ export class NetworkClient {
     }
 
     requestHistory(): void {
-        if (!this.sessionId) {
-            return;
-        }
-        this.send(createMatchHistoryRequest(this.nextSequence(), this.sessionId));
+        this.sendForSession((sequence, sessionId) => createMatchHistoryRequest(sequence, sessionId));
     }
 
     sendAction(encodedAction: Uint8Array, expectedStateVersion = 0): void {
-        if (!this.sessionId) {
-            return;
-        }
-        this.send(createActionRequest(
-            this.nextSequence(),
-            this.sessionId,
+        this.sendForSession((sequence, sessionId) => createActionRequest(
+            sequence,
+            sessionId,
             encodedAction,
             expectedStateVersion,
         ));
     }
 
+    private sendForSession(
+        createRequest: (sequence: number, sessionId: string) => Parameters<typeof encodeClientMessage>[0],
+    ): void {
+        if (!this.sessionId) {
+            return;
+        }
+        this.send(createRequest(this.nextSequence(), this.sessionId));
+    }
+
     close(): void {
         this.generation += 1;
+        this.serverAddress = null;
+        this.onTransportFailure = null;
         this.transport?.close();
         this.transport = null;
         this.connected = false;

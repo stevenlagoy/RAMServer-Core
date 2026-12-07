@@ -27,10 +27,24 @@
 
 .room {
     @include ui.panel;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     max-width: 760px;
-    max-height: calc(100svh - 130px);
-    overflow-y: auto;
+    max-height: calc(100svh - 180px);
+    overflow: hidden;
     margin: auto;
+}
+
+.room > :not(.playerList) {
+    flex: 0 0 auto;
+}
+
+.playerList {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .rosterHeader {
@@ -113,7 +127,7 @@
 
 @media (max-width: 760px) {
     .room {
-        max-height: calc(100svh - 100px);
+        max-height: calc(100svh - 140px);
     }
 }
 

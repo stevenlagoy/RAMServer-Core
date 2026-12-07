@@ -81,7 +81,7 @@ export function describeInstruction(actions: HasPayload[], ctx: InstructionConte
         const afterwards = response.payload[0] == ActionType.SendAndTopUp ? " You will draw from the pool afterwards." : "";
         return `Return your ${rank} to ${ctx.requesterName} (${ids.length} ${ids.length === 1 ? "card" : "cards"}). Select them or drag each one to ${ctx.requesterName}.${afterwards}`;
     }
-    if (has(ActionType.Catch)) return "A catch is available. Choose it to continue.";
+    if (has(ActionType.Catch)) return "Go fish: draw a card from the pool.";
     if (has(ActionType.TopUp)) return "Your hand is empty. Draw a card from the pool.";
     if (has(ActionType.Draw) && ctx.poolSize === 0) {
         return has(ActionType.EndTurn) ? "The pool is empty. End your turn." : "The pool is empty, so skip drawing.";
@@ -205,8 +205,8 @@ export function describeRecentAction(
             const cardIds = Array.from(payload.slice(4, 4 + count));
             if (cardIds.length !== count) return null;
             // payload[1] is the player who asked, payload[2] the player who answered
-            const asker = playerName(payload[1]);
-            const responder = playerName(payload[2]);
+            const responder = playerName(payload[1]);
+            const asker = playerName(payload[2]);
             if (count === 0) {
                 return { text: `${responder} told ${asker} to go fish!`, cardIds: [], kind: "draw" };
             }

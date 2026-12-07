@@ -5,6 +5,9 @@
     @include ui.page-shell;
     display: flex;
     flex-direction: column;
+    height: 100svh;
+    min-height: 0;
+    padding-block: clamp(16px, 3vh, 32px);
 }
 
 .header,
@@ -20,7 +23,7 @@
 .header {
     width: 100%;
     flex: 0 0 auto;
-    margin-bottom: clamp(20px, 5vh, 48px);
+    margin-bottom: clamp(12px, 2vh, 24px);
 }
 
 .heading {
@@ -43,8 +46,6 @@
     @include ui.title;
 }
 
-
-
 .header p {
     margin: 10px 0 0;
     color: colors.$ink-muted;
@@ -66,22 +67,80 @@
     color: colors.$card-red;
 }
 
-.games {
-    display: grid;
+.carousel {
+    position: relative;
+    display: flex;
     width: min(1100px, 100%);
-    flex: 1;
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    align-content: center;
-    gap: 24px;
+    min-height: 0;
+    flex: 1 1 0;
+    align-items: center;
     margin: 0 auto;
+}
+
+.games {
+    --slide-width: min(76%, 440px, max(160px, calc(100svh - 280px)));
+
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+    align-items: center;
+    gap: 24px;
+    padding-inline: calc((100% - var(--slide-width)) / 2);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.carouselArrow {
+    @include ui.secondary-button;
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    display: grid;
+    width: 44px;
+    min-height: 44px;
+    place-items: center;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 30px;
+    line-height: 1;
+    transform: translateY(-50%);
+
+    &:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+}
+
+.previousArrow {
+    left: 8px;
+}
+
+.nextArrow {
+    right: 8px;
 }
 
 .gameCard {
     @include ui.panel;
     display: flex;
-    min-height: 260px;
+    flex: 0 0 var(--slide-width);
+    aspect-ratio: 1 / 1;
+    min-height: 0;
+    box-sizing: border-box;
     flex-direction: column;
     align-items: flex-start;
+    border-image-width: 22px 20px 26px 24px;
+    padding: 14px 20px 16px 24px;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
 }
 
 .gameHeader {
@@ -117,14 +176,14 @@
 
 .description {
     flex: 1;
-    margin: 16px 0;
+    margin: 8px 0;
     color: colors.$ink-muted;
     font-size: 14px;
     line-height: 1.55;
 }
 
 .playerCount {
-    margin-bottom: 16px;
+    margin-bottom: 8px;
     color: colors.$card-black;
     font-size: 12px;
     font-weight: 700;
@@ -137,7 +196,7 @@
 .footer {
     width: 100%;
     flex: 0 0 auto;
-    margin-top: 16px;
+    margin-top: 8px;
     color: colors.$ink-muted;
     font-size: 12px;
 }
@@ -147,23 +206,41 @@
 }
 
 @media (max-width: 760px) {
-    .page {
-        min-height: 100svh;
-        height: auto;
-        overflow-y: auto;
-    }
-
     .header h1 {
         font-size: 34px;
     }
 
     .games {
-        flex: 0 0 auto;
-        grid-template-columns: 1fr;
+        --slide-width: min(72%, 440px, max(160px, calc(100svh - 280px)));
+
         gap: 14px;
     }
 
     .gameCard {
-        min-height: 220px;
+        border-image-width: 18px 16px 22px 18px;
+        padding: 10px 14px 12px 18px;
+    }
+
+    .carouselArrow {
+        width: 36px;
+        min-height: 36px;
+        font-size: 25px;
+    }
+
+    .previousArrow {
+        left: 2px;
+    }
+
+    .nextArrow {
+        right: 2px;
+    }
+
+    .gameHeader h2 {
+        font-size: 26px;
+    }
+
+    .description {
+        font-size: 12px;
+        line-height: 1.35;
     }
 }

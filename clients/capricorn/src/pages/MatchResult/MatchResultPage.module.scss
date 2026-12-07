@@ -17,8 +17,6 @@
     width: min(620px, 100%);
     max-height: calc(100svh - 40px);
     overflow: hidden;
-    max-height: calc(100svh - 36px);
-    overflow: hidden;
     box-sizing: border-box;
 }
 
@@ -55,4 +53,11 @@
 
 .returnButton {
     @include ui.primary-button;
+}
+
+.returnActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 }

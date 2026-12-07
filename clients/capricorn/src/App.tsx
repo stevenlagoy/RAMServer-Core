@@ -18,7 +18,7 @@ export function AppRoutes() {
   useEffect(() => {
     let path = "/";
 
-    if (game.playerId && game.matchResult) {
+    if (game.playerId && game.matchResult && pathname !== "/waiting-room") {
       path = "/game/results";
     } else if (game.snapshot?.inProgress) {
       path = "/game";
@@ -90,7 +90,15 @@ export function AppRoutes() {
           <Route
             path="results"
             element={game.matchResult
-              ? <MatchResultPage result={game.matchResult} snapshot={game.snapshot} onReturn={game.leaveSession} />
+              ? <MatchResultPage
+                  result={game.matchResult}
+                  snapshot={game.snapshot}
+                  onReturn={game.leaveSession}
+                  toWaitingRoom={() => {
+                    game.clearMatchResult();
+                    navigate("/waiting-room");
+                  }}
+                />
               : null}
           />
         </Route>

@@ -38,6 +38,9 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
     const seatOrder = snapshot.seatOrder;
     const gamePlayerOrder = goFishPlayerOrder(seatOrder, snapshot.players);
     const isMyTurn = snapshot.activePlayerId === playerId;
+    const isSpectator = snapshot.players.some(
+        (player) => player.playerId === playerId && player.role.toLowerCase() === "spectator",
+    );
     const gameView = decodeGoFishView(snapshot.view);
     const needsDeal = isMyTurn && actionsOfType(legalActions, ActionType.Deal).length > 0;
     const [responseAction] = actionsOfType(legalActions, ActionType.Send, ActionType.SendAndTopUp);
@@ -156,6 +159,7 @@ export default function GamePage({ snapshot, playerId, displayName, legalActions
                 hand={gameView?.hand}
                 version={snapshot.version}
                 active={isMyTurn}
+                spectator={isSpectator}
                 responseAction={responseAction}
                 selectedCardIds={selectedResponseCardIds}
                 onSelectResponseCard={selectResponseCard}

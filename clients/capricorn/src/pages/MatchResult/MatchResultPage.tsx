@@ -8,9 +8,10 @@ type Props = {
     result: MatchResult;
     snapshot: Snapshot | null;
     onReturn: () => void;
+    toWaitingRoom: () => void;
 };
 
-export default function MatchResultPage({ result, snapshot, onReturn }: Props) {
+export default function MatchResultPage({ result, snapshot, onReturn, toWaitingRoom }: Props) {
     const winnerIds = new Set(result.winnerPlayerIds);
     const winners = result.winnerPlayerIds.map((winnerId) =>
         snapshot?.players.find((player) => player.playerId === winnerId)?.displayName ?? winnerId);
@@ -39,7 +40,10 @@ export default function MatchResultPage({ result, snapshot, onReturn }: Props) {
                                 ? "Ultimate Tic Tac Toe results follow server-side match rules."
                                 : "Book totals are not included in the current client-facing match result."}
                 </p>
-                <button className={styles.returnButton} onClick={onReturn}>Return to the harbor</button>
+                <div className={styles.returnActions}>
+                    <button className={styles.returnButton} onClick={toWaitingRoom}>Return to the lobby</button>
+                    <button className={styles.returnButton} onClick={onReturn}>Return to the harbor</button>
+                </div>
             </section>
         </div>
     );

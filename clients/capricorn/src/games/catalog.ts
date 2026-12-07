@@ -2,6 +2,7 @@ export const GO_FISH_GAME_ID = "gofish";
 export const CHESS_GAME_ID = "chess";
 export const TTT_GAME_ID = "tictactoe";
 export const ULTIMATE_TTT_GAME_ID = "ultimate_tictactoe";
+export const ROCK_PAPER_SCISSORS_ID = "rockpaperscissors";
 
 export type GameDefinition = {
     id: string;
@@ -48,6 +49,14 @@ export const gameCatalog: readonly GameDefinition[] = [
         startRequirements: { minimumReadyPlayers: 2, maximumReadyPlayers: 2 },
         available: true,
     },
+    // {
+    //     id: ROCK_PAPER_SCISSORS_ID,
+    //     name: "Rock Paper Scissors",
+    //     description: "rocks paper AND scissors.",
+    //     playerCount: "2 players",
+    //     startRequirements: { minimumReadyPlayers: 2, maximumReadyPlayers: 2 },
+    //     available: false,
+    // },
 ];
 
 export function gameById(gameId: string | undefined): GameDefinition | undefined {

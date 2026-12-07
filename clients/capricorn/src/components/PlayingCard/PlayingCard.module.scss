@@ -26,12 +26,10 @@
 }
 
 .selectable {
-	flex: 0 0 58px;
 	cursor: pointer;
 }
 
 .selectable img {
-	height: 75px;
 	object-fit: cover;
 }
 
@@ -44,12 +42,3 @@
 	filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 10px #ffd34d);
 }
 
-@media (max-width: 760px) {
-	.selectable {
-		flex-basis: 43px;
-	}
-
-	.selectable img {
-		height: 57px;
-	}
-}
