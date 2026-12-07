@@ -1,3 +1,4 @@
+
 steps:
   - name: gcr.io/cloud-builders/docker
     id: Build
@@ -29,7 +30,6 @@ steps:
       - --platform=managed
       - --min-instances=1
       - --max-instances=1
-      - --set-env-vars=RAMSERVER_ADMIN_TOKENS_FILE=/run/secrets/ramserver-admin-tokens
       - --set-secrets=/run/secrets/ramserver-admin-tokens=$_ADMIN_TOKENS_SECRET:latest
       - >-
         --image=$_AR_HOSTNAME/$_AR_PROJECT_ID/$_AR_REPOSITORY/$REPO_NAME/$_SERVICE_NAME:$COMMIT_SHA
@@ -37,7 +37,6 @@ steps:
         --labels=managed-by=gcp-cloud-build-deploy-cloud-run,commit-sha=$COMMIT_SHA,gcb-build-id=$BUILD_ID,gcb-trigger-id=$_TRIGGER_ID
       - --region=$_DEPLOY_REGION
       # RAMServer sessions live in memory; do not split games across instances.
-      - --max-instances=1
       - --update-env-vars=RAMSERVER_PERSISTENCE_BACKEND=firestore,FIRESTORE_PROJECT_ID=$_AR_PROJECT_ID
       - --quiet
 
