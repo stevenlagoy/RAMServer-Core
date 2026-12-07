@@ -138,7 +138,7 @@ func startTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		Serve(ctx, ln, cfg, testGames())
+		Serve(ctx, ln, cfg, testGames(), nil)
 	}()
 	stop := func() {
 		cancel()

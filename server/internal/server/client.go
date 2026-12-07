@@ -118,10 +118,7 @@ func (c *Client) connectionClosed(ctx context.Context) {
 	if !c.authenticated || !c.players.release(c.ID, c) {
 		return
 	}
-	if c.kicked.Load() {
-		return
-	}
-	if c.session != nil {
+	if c.session != nil && !c.kicked.Load() { // a kicked player leaves instead, in leaveSessionOnExit
 		c.session.Disconnect(ctx, c.ID, c, c.config.ReconnectGrace)
 	}
 }
@@ -211,7 +208,6 @@ func (c *Client) handshake(ctx context.Context, msg transport.ClientMessage) {
 		c.authenticated = true
 		c.meta.Store(&clientMeta{playerID: c.ID, displayName: c.DisplayName})
 		c.metrics.Inc(admin.AuthSucceeded)
-		// TODO: persist (c.ID, reconnectToken) so a later AuthRequest can resume this identity
 		reconnectToken := newRandomID()
 		c.players.register(c.ID, reconnectToken, c.DisplayName, c)
 		c.Send(transport.EncodeAuthResponse(msg.Sequence, c.ID, reconnectToken, ""))
@@ -232,6 +228,8 @@ func (c *Client) resume(ctx context.Context, msg transport.ClientMessage) {
 	c.ID = msg.PlayerID
 	c.DisplayName = displayName
 	c.authenticated = true
+	c.meta.Store(&clientMeta{playerID: c.ID, displayName: c.DisplayName})
+	c.metrics.Inc(admin.AuthSucceeded)
 	if previous != nil {
 		previous.connection.Close() // the newest authenticated connection wins
 	}
