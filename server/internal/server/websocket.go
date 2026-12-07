@@ -46,6 +46,21 @@ func NewWebSocketHandler(
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			// Allow non-browser clients that don't send an Origin header
+			if origin == "" {
+				return true
+			}
+			allowedOrigins := map[string]bool{
+				"http://localhost:5173":                               true,
+				"http://127.0.0.1:5173":                               true,
+				"https://ramserver-capricorn-idhjadsisq-ul.a.run.app": true,
+				"https://capricornsandgophers.website":                true,
+			}
+
+			return allowedOrigins[origin]
+		},
 	}
 	mux := http.NewServeMux()
 

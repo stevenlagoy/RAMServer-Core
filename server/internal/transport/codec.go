@@ -14,7 +14,7 @@ import (
 )
 
 // Schema version this server implements, as "<major>.<minor>"
-const ProtocolVersion = "1.3"
+const ProtocolVersion = "1.4"
 
 // Reports whether a client built against clientVersion may connect
 func CompatibleVersion(clientVersion string) bool {
@@ -250,6 +250,7 @@ type MatchResult struct {
 	Reason            MatchEndReason
 	TerminationReason string // Game-defined, like "CHECKMATE", may be empty
 	Turns             uint32
+	RandomSeed        int64
 }
 
 type PlayerActionSummary struct {
@@ -367,6 +368,7 @@ func matchResultToPB(m MatchResult) *pb.MatchResult {
 		Reason:            m.Reason,
 		TerminationReason: m.TerminationReason,
 		Turns:             m.Turns,
+		RandomSeed:        m.RandomSeed,
 	}
 }
 

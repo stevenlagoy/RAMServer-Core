@@ -344,7 +344,7 @@ func TestLastLeaveDuringActiveMatchPersistsAborted(t *testing.T) {
 		}
 	}()
 
-	s, err := st.Create("leave-session", "stub", &StubGame.StubGame{EndAfter: 10}, true)
+	s, err := st.Create("leave-session", "stub", &continuingGame{StubGame.StubGame{EndAfter: 10}}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,3 +613,8 @@ func TestOldJoinTokenBecomesInvalidAfterRegeneration(t *testing.T) {
 		t.Fatal("new join token resolved to the wrong session")
 	}
 }
+
+// continuingGame keeps its match running when a member leaves
+type continuingGame struct{ StubGame.StubGame }
+
+func (g *continuingGame) OnMemberLeave(state game.GameState, _ string) game.GameState { return state }

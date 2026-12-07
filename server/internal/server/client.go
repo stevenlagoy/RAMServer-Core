@@ -118,7 +118,10 @@ func (c *Client) connectionClosed(ctx context.Context) {
 	if !c.authenticated || !c.players.release(c.ID, c) {
 		return
 	}
-	if c.session != nil && !c.kicked.Load() { // a kicked player leaves instead, in leaveSessionOnExit
+	if c.kicked.Load() || c.session == nil || ctx.Err() != nil {
+		return
+	}
+	if c.session != nil {
 		c.session.Disconnect(ctx, c.ID, c, c.config.ReconnectGrace)
 	}
 }
