@@ -1,22 +1,23 @@
-# [Client Name]
+# Capricorn
 
-[Client Name] is a client created by [creators] with [technologies] for [games].
+Capricorn is a client created by @AidanMayo and @stevenlagoy with TypeScript+React originally for Go Fish, and later for Chess, Tic-Tac-Toe, and Ultimate Tic-Tac-Toe.
 
 ### Creators
 
-This client was created by [creator(s) of the client].
+This client was created by @AidanMayo and @stevenlagoy.
 
-May describe the roles and responsibilities of each creator.
-
-Include an AI use disclosure describing what AI models were used, and how they contributed to creating the client.
+AI was used to write and review code and unit tests for this client. Models used include Claude Sonnet 5.5 and GPT-6. Generative AI was not used to create any art or assets.
 
 ### Games
 
-This client can play [game(s) this client may play].
+This client can play Go Fish, Chess, Tic-Tac-Toe, and Ultimate Tic-Tac-Toe.
 
 ### Technologies
 
-Technology used to create the client, can be divided between tools, languages, other technology, etc.
+TypeScript+React
+Vite
+NPM
+Nginx
 
 ## How To Use
 
