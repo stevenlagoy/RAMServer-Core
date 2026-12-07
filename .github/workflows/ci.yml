@@ -87,23 +87,64 @@ jobs:
         run: |
           go build -o ramserver-bin ./cmd/ramserver
           go build -o loadtest ./cmd/loadtest
+      - name: Set up Firestore emulator
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ramserver-ci
+          install_components: cloud-firestore-emulator
       - name: Start server and run load test
         shell: bash
         env:
-          RAMSERVER_DEPLOYMENT_MODE: local
-          RAMSERVER_DB_PATH: /tmp/ramserver-ci.sqlite
-          RAMSERVER_PENDING_DIR: /tmp/ramserver-ci-pending
+          RAMSERVER_DEPLOYMENT_MODE: cloud
+          RAMSERVER_PERSISTENCE_BACKEND: firestore
+          FIRESTORE_PROJECT_ID: ramserver-ci
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
+          PORT: 8080
         run: |
           set -euo pipefail
 
-          RAMSERVER_ADDR=127.0.0.1:8080 ./ramserver-bin > server.log 2>&1 &
-          server_pid=$!
+          firestore_pid=""
+          server_pid=""
+          cleanup() {
+            if [[ -n "$server_pid" ]]; then
+              kill "$server_pid" 2>/dev/null || true
+              wait "$server_pid" 2>/dev/null || true
+            fi
+            if [[ -n "$firestore_pid" ]]; then
+              kill "$firestore_pid" 2>/dev/null || true
+              wait "$firestore_pid" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
 
-          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          gcloud emulators firestore start --host-port=127.0.0.1:8085 > firestore-emulator.log 2>&1 &
+          firestore_pid=$!
+
+          emulator_ready=false
+          for attempt in {1..30}; do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/8085' 2>/dev/null; then
+              emulator_ready=true
+              break
+            fi
+            if ! kill -0 "$firestore_pid" 2>/dev/null; then
+              echo "Firestore emulator exited during startup; firestore-emulator.log:"
+              sed -n '1,200p' firestore-emulator.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [[ "$emulator_ready" != true ]]; then
+            echo "Firestore emulator did not become ready; firestore-emulator.log:"
+            sed -n '1,200p' firestore-emulator.log
+            exit 1
+          fi
+
+          ./ramserver-bin > server.log 2>&1 &
+          server_pid=$!
 
           ready=false
           for attempt in {1..30}; do
-            if timeout 1 bash -c '</dev/tcp/127.0.0.1/8080' 2>/dev/null; then
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
               ready=true
               break
             fi
@@ -132,6 +173,7 @@ jobs:
           name: load-test-results
           path: |
             server/server.log
+            server/firestore-emulator.log
             server/loadtest-results.json
           if-no-files-found: ignore
           retention-days: 7
