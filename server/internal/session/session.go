@@ -132,7 +132,7 @@ func NewSession(
 }
 
 // Returns current lobby owner
-func (s *Session) owner() string {
+func (s *Session) Owner() string {
 	if len(s.order) == 0 {
 		return ""
 	}
@@ -230,9 +230,6 @@ var (
 	ErrStaleState = errors.New(
 		"action was submitted against an outdated state",
 	)
-
-	// Returned by Join when the Session has stopped, such as after its last member left
-	ErrSessionClosed = transport.WrapError(transport.CodeSessionNotJoinable, errors.New("session has closed"))
 )
 
 // Hands msg to Run. Returns false if ctx is cancelled or the Session stops first
@@ -296,27 +293,6 @@ func (m sessionMsg) closeReply() {
 	case m.generateJoinToken != nil:
 		close(m.generateJoinToken.reply)
 	}
-	return ErrSessionClosed
-}
-
-// Adds clientID to the lobby, blocking until Run processes the request, ctx is cancelled, or the Session stops.
-// displayName is shown to other members in StateUpdate rosters; it is never used as identity.
-// seq is the JoinSessionRequest's sequence; the joiner's copy of the resulting StateUpdate replies to it.
-func (s *Session) Join(ctx context.Context, clientID, displayName string, seq uint64, sender Sender) error {
-	reply := make(chan error, 1)
-	if !s.send(ctx, sessionMsg{join: &joinMsg{clientID: clientID, displayName: displayName, seq: seq, sender: sender, reply: reply}}) {
-		return s.noReplyErr(ctx)
-	}
-	err, ok := await(ctx, s, reply)
-	if !ok {
-		return s.noReplyErr(ctx)
-	}
-	return err
-}
-
-// Removes clientID from the lobby. When the last member leaves, the Session removes itself from its store and stops
-func (s *Session) Leave(ctx context.Context, clientID string) {
-	s.send(ctx, sessionMsg{leave: &leaveMsg{clientID: clientID}})
 }
 
 // Adds clientID to the lobby, blocking until Run processes the request, ctx is cancelled, or the Session stops.
@@ -575,16 +551,6 @@ func (s *Session) handleJoin(j *joinMsg) {
 func (s *Session) assignRole() game.Role {
 	if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok && len(s.members) == 0 && s.hasRoom(assigner.OwnerRole()) {
 		return assigner.OwnerRole()
-	}
-	if len(s.members) == 0 {
-		if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok {
-			role := assigner.OwnerRole()
-			for _, spec := range s.Game.Roles() {
-				if spec.Name == role && (spec.Max == 0 || counts[role] < spec.Max) {
-					return role
-				}
-			}
-		}
 	}
 	for _, spec := range s.Game.Roles() {
 		if s.hasRoom(spec.Name) {
@@ -1106,7 +1072,7 @@ func (s *Session) handlePublicInfo(i *publicInfoMsg) {
 		GameID:        s.GameName,
 		Status:        status,
 		Players:       s.players(),
-		OwnerPlayerID: s.owner(),
+		OwnerPlayerID: s.Owner(),
 		Joinable:      s.current == nil && s.assignRole() != "",
 	}
 }

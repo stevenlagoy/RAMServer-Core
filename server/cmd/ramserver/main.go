@@ -18,8 +18,8 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/chess"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/gofish"
-	"github.com/stevenlagoy/ramserver-core/server/rulesets/ultimatetictactoe"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/tictactoe"
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/ultimatetictactoe"
 )
 
 const defaultAddr = "127.0.0.1:8080"
@@ -36,28 +36,14 @@ func main() {
 	games.Register("chess", func() game.Game {
 		return &chess.Game{}
 	})
-	games.Register("gofish", func() game.Game {
-		return &gofish.Game{}
-	})
-	games.Register("ultimate_tictactoe", func() game.Game {
-		return &ultimatetictactoe.Game{}
-	})
-	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
-		games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
-	}
-
-	// Cloud Run supplies PORT. Use HTTP/WebSocket mode
-	if port := os.Getenv("PORT"); port != "" {
-		addr := ":" + port
-
-		httpServer := &http.Server{
-			Addr:              addr,
-			Handler:           server.NewWebSocketHandler(server.DefaultConfig(), games),
 	games.Register("tictactoe", func() game.Game {
 		return &tictactoe.Game{}
 	})
 	games.Register("gofish", func() game.Game {
 		return &gofish.Game{}
+	})
+	games.Register("ultimate_tictactoe", func() game.Game {
+		return &ultimatetictactoe.Game{}
 	})
 
 	// Cloud Run supplies PORT. Keep its match records in durable Firestore,
