@@ -51,7 +51,7 @@ func TestInfoIsNotActivity(t *testing.T) {
 }
 
 func TestInfoGivesUpOnAWedgedSession(t *testing.T) {
-	s := NewSession("wedged", "test", &StubGame.StubGame{}, true) // Run is never started, so nothing answers
+	s := NewSession("wedged", "test", &StubGame.StubGame{}, true, nil) // Run is never started, so nothing answers
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	if _, err := s.Info(ctx); !errors.Is(err, context.DeadlineExceeded) {
@@ -117,7 +117,7 @@ func TestMetricsFollowAMatch(t *testing.T) {
 	metrics := admin.NewMetrics()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := NewSession("s1", "test", &StubGame.StubGame{}, true)
+	s := NewSession("s1", "test", &StubGame.StubGame{}, true, nil)
 	s.Metrics = metrics
 	go s.Run(ctx)
 

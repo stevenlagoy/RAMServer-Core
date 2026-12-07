@@ -10,6 +10,7 @@ import (
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -79,14 +80,22 @@ func (l *ipLimiter) allow(addr net.Addr, max int32) (release func(), ok bool) {
 }
 
 // Start the server and accept incoming connections to the given listener
-func Serve(ctx context.Context, listener net.Listener, config ServerConfig, games *game.Registry) error {
+
+func Serve(
+	ctx context.Context,
+	listener net.Listener,
+	config ServerConfig,
+	games *game.Registry,
+	store persistence.Store,
+) error {
 	ipCounts := newIPLimiter()
 
 	// Semaphore to limit connections
 	sem := make(chan struct{}, config.MaxConnections)
 	var wg sync.WaitGroup
 
-	sessions := session.NewSessionStore(ctx)
+	sessions := session.NewSessionStore(ctx, store)
+
 	hub := config.Hub
 	if hub == nil {
 		hub = NewHub()
@@ -112,6 +121,9 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 			case <-ctx.Done():
 				log.Println("Waiting for connections to close...")
 				waitTimeout(&wg, config.CloseTimeout)
+				// Session shutdown saves unfinished matches. Wait before the caller
+				// closes SQLite or its disk-backed recovery store.
+				sessions.Shutdown()
 				log.Println("Server stopped")
 				return nil
 			default:

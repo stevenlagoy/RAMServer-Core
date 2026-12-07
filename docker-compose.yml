@@ -8,6 +8,8 @@ services:
     environment:
       RAMSERVER_ADDR: ":8080"
       RAMSERVER_STUB_GAME: ${RAMSERVER_STUB_GAME:-}
+      RAMSERVER_DB_PATH: ${RAMSERVER_DB_PATH:-/app/data/ramserver.sqlite}
+      RAMSERVER_PENDING_DIR: ${RAMSERVER_PENDING_DIR:-/app/data/pending}
     volumes:
       - ramserver-data:/app/data
     restart: unless-stopped
