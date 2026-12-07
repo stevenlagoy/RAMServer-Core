@@ -159,7 +159,26 @@ func testGames() *game.Registry {
 func startWebSocketTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	srv := httptest.NewServer(NewWebSocketHandler(ctx, cfg, testGames(), nil))
+	token := "ramadm_test"
+	tokenFile := filepath.Join(t.TempDir(), "admin-tokens")
+	if err := os.WriteFile(tokenFile, []byte("alice "+admin.HashToken(token)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := admin.NewTokenStore(tokenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(cancel)
+	hub := NewHub()
+	cfg.Hub = hub
+	adminHandler := admin.NewHandler(admin.Options{
+		Tokens:  tokens,
+		Control: hub,
+		Logs:    admin.NewLogRing(10),
+		Metrics: hub.Metrics,
+	})
+	srv := httptest.NewServer(NewWebSocketHandler(ctx, cfg, testGames(), adminHandler))
 	stop := func() {
 		cancel()
 		srv.Close()

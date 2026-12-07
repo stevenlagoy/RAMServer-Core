@@ -646,7 +646,16 @@ func (s *Session) removeMember(clientID string) {
 		}
 		return
 	}
-
+	if s.current != nil {
+		if h, ok := s.Game.(game.LeaveHandler); ok {
+			s.current.State = h.OnMemberLeave(s.current.State, clientID)
+		}
+		if result, done := s.current.Outcome(); done {
+			s.broadcastState("", 0)
+			s.endMatch(result, transport.EndForfeit)
+			return
+		}
+	}
 	if s.current == nil && s.readyToStart() {
 		s.startMatch("", 0) // the leaver was the last member not ready
 		return
