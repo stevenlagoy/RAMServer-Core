@@ -3,16 +3,24 @@ package session
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 )
 
 // Owns the lifetime of every active Session.
+
 type SessionStore struct {
 	ctx      context.Context // the server's lifetime
 	mu       sync.Mutex
 	sessions map[string]storedSession
+	persist  persistence.Store
+	closing  bool
+	workers  sync.WaitGroup
+	Metrics  *admin.Metrics
 }
 
 type storedSession struct {
@@ -20,8 +28,19 @@ type storedSession struct {
 	cancel  context.CancelFunc // stops the Session's Run goroutine
 }
 
-func NewSessionStore(ctx context.Context) *SessionStore {
-	return &SessionStore{ctx: ctx, sessions: make(map[string]storedSession)}
+func NewSessionStore(ctx context.Context, stores ...persistence.Store) *SessionStore {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var persist persistence.Store
+	if len(stores) != 0 {
+		persist = stores[0]
+	}
+	return &SessionStore{
+		ctx:      ctx,
+		sessions: make(map[string]storedSession),
+		persist:  persist,
+	}
 }
 
 // Starts a new, empty Session for g under gameName. It runs until its last member leaves, it is
@@ -29,14 +48,29 @@ func NewSessionStore(ctx context.Context) *SessionStore {
 func (st *SessionStore) Create(id, gameName string, g game.Game, public bool) (*Session, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if st.closing || st.ctx.Err() != nil {
+		return nil, ErrSessionClosed
+	}
 	if _, exists := st.sessions[id]; exists {
 		return nil, fmt.Errorf("session: id %q already in use", id)
 	}
 	ctx, cancel := context.WithCancel(st.ctx)
-	s := NewSession(id, gameName, g, public)
+	s := NewSession(id, gameName, g, public, st.persist)
+	s.Metrics = st.Metrics
+	st.Metrics.Inc(admin.SessionsCreated)
+	token, err := generateJoinToken(id)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("generate initial join token: %w", err)
+	}
+	s.setJoinToken(token)
 	s.onEmpty = func() { st.Remove(id) }
 	st.sessions[id] = storedSession{session: s, cancel: cancel}
-	go s.Run(ctx)
+	st.workers.Add(1)
+	go func() {
+		defer st.workers.Done()
+		s.Run(ctx)
+	}()
 	return s, nil
 }
 
@@ -45,6 +79,14 @@ func (st *SessionStore) Get(id string) (*Session, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	stored, ok := st.sessions[id]
+	// Find by Join Token
+	if !ok {
+		for _, s := range st.sessions {
+			if strings.EqualFold(s.session.joinTokenValue(), id) {
+				stored, ok = s, true
+			}
+		}
+	}
 	return stored.session, ok
 }
 
@@ -76,4 +118,22 @@ func (st *SessionStore) Remove(id string) {
 	if ok {
 		stored.cancel()
 	}
+}
+
+// Shutdown stops all sessions and waits for their Run goroutines to finish.
+// Calling this before closing the persistence store ensures terminal writes complete.
+// New sessions cannot be created after shutdown begins.
+func (st *SessionStore) Shutdown() {
+	st.mu.Lock()
+	st.closing = true
+	cancels := make([]context.CancelFunc, 0, len(st.sessions))
+	for _, stored := range st.sessions {
+		cancels = append(cancels, stored.cancel)
+	}
+	st.mu.Unlock()
+
+	for _, cancel := range cancels {
+		cancel()
+	}
+	st.workers.Wait()
 }
