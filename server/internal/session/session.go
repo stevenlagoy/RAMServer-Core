@@ -42,13 +42,20 @@ type Member struct {
 
 // One completed round for Session history and leaderboards
 type MatchResult struct {
-	Turns     int
-	Result    game.MatchResult
-	EndReason transport.MatchEndReason
+	Turns       int
+	Result      game.MatchResult
+	EndReason   transport.MatchEndReason
+	Seed        int64
+	RosterOrder []string
+	Roles       map[string]game.Role
+	Actions     []game.Action
 }
 
-// Reason for a match ended by a player who didn't reconnect in time
-const disconnectTermination game.TerminationReason = "DISCONNECT"
+// Reasons for a match ended by a player leaving or not reconnecting in time
+const (
+	forfeitTermination    game.TerminationReason = "FORFEIT"
+	disconnectTermination game.TerminationReason = "DISCONNECT"
+)
 
 // Sole actor for everything that happens within: Run goroutine owns members,
 // history, and current Match. Other methods communicate over a channel.
@@ -542,20 +549,44 @@ func (s *Session) handleJoin(j *joinMsg) {
 
 // Picks the first role the game declares that still has room. Returns "" if every role is at capacity.
 func (s *Session) assignRole() game.Role {
-	counts := make(map[game.Role]int)
-	for _, m := range s.members {
-		counts[m.Role]++
+	if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok && len(s.members) == 0 && s.hasRoom(assigner.OwnerRole()) {
+		return assigner.OwnerRole()
 	}
 	for _, spec := range s.Game.Roles() {
-		if spec.Max == 0 || counts[spec.Name] < spec.Max {
+		if s.hasRoom(spec.Name) {
 			return spec.Name
 		}
 	}
 	return ""
 }
 
+// Reports whether the game declares role and another member can take it
+func (s *Session) hasRoom(role game.Role) bool {
+	count := 0
+	for _, m := range s.members {
+		if m.Role == role {
+			count++
+		}
+	}
+	for _, spec := range s.Game.Roles() {
+		if spec.Name == role {
+			return spec.Max == 0 || count < spec.Max
+		}
+	}
+	return false
+}
+
+// Gives the current owner the game's owner role, if it has one and it's free
+func (s *Session) promoteOwner() {
+	assigner, ok := s.Game.(game.OwnerRoleAssigner)
+	owner, exists := s.members[s.Owner()]
+	if ok && exists && s.hasRoom(assigner.OwnerRole()) {
+		owner.Role = assigner.OwnerRole()
+	}
+}
+
 func (s *Session) handleLeave(l *leaveMsg) {
-	s.removeMember(l.clientID)
+	s.removeMember(l.clientID, false)
 }
 
 func (s *Session) handleDisconnect(d *disconnectMsg) {
@@ -597,33 +628,35 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if !ok || m.Connected || m.graceGen != e.gen {
 		return // stale: left, resumed, or disconnected again
 	}
-	if s.current != nil && m.Role == game.RolePlayer {
-		s.endMatchOnDisconnect(e.clientID)
-	}
-	s.removeMember(e.clientID)
+	s.removeMember(e.clientID, true)
 }
 
 // Ends the match with every other player as the winner
-func (s *Session) endMatchOnDisconnect(clientID string) {
+// Ends the match after a member left, with every remaining non-spectator as the winner
+func (s *Session) endMatchAfterLeave(termination game.TerminationReason, reason transport.MatchEndReason) {
 	var winners []string
 	for _, id := range s.current.RosterOrder {
-		if m, ok := s.members[id]; ok && id != clientID && m.Role == game.RolePlayer {
+		if m, ok := s.members[id]; ok && m.Role != game.RoleSpectator {
 			winners = append(winners, id)
 		}
 	}
-	s.endMatch(game.Result{WinnerIDs: winners, Reason: disconnectTermination}, transport.EndDisconnect)
+	s.endMatch(game.Result{WinnerIDs: winners, Reason: termination}, reason)
 }
 
 // Removes clientID; the Session stops once it's empty
-func (s *Session) removeMember(clientID string) {
+func (s *Session) removeMember(clientID string, disconnected bool) {
 	m, exists := s.members[clientID]
 	if !exists {
 		return
 	}
+
 	if m.graceTimer != nil {
 		m.graceTimer.Stop()
 	}
+
+	role := m.Role
 	delete(s.members, clientID)
+
 	for i, id := range s.order {
 		if id == clientID {
 			s.order = append(s.order[:i], s.order[i+1:]...)
@@ -642,24 +675,55 @@ func (s *Session) removeMember(clientID string) {
 		}
 		s.emptied = true
 		if s.onEmpty != nil {
-			s.onEmpty() // the store removes this Session and cancels its context
+			s.onEmpty()
 		}
 		return
 	}
+
+	if s.current == nil {
+		s.promoteOwner()
+	}
+
 	if s.current != nil {
 		if h, ok := s.Game.(game.LeaveHandler); ok {
+			// Let the game decide how the departure affects its state.
 			s.current.State = h.OnMemberLeave(s.current.State, clientID)
-		}
-		if result, done := s.current.Outcome(); done {
-			s.broadcastState("", 0)
-			s.endMatch(result, transport.EndForfeit)
+
+			if result, done := s.current.Outcome(); done {
+				reason := transport.EndForfeit
+				if disconnected {
+					reason = transport.EndDisconnect
+				}
+
+				// endMatch broadcasts the MatchResult and waiting state.
+				s.endMatch(result, reason)
+				return
+			}
+		} else if role != game.RoleSpectator {
+			// Without a LeaveHandler, the server conservatively ends
+			// the match because it cannot infer the role's significance.
+			// Spectators never affect play, so their leaving is ignored.
+			if disconnected {
+				s.endMatchAfterLeave(disconnectTermination, transport.EndDisconnect)
+			} else {
+				s.endMatchAfterLeave(forfeitTermination, transport.EndForfeit)
+			}
 			return
 		}
 	}
+
 	if s.current == nil && s.readyToStart() {
-		s.startMatch("", 0) // the leaver was the last member not ready
+		if err := s.startMatch("", 0); err != nil {
+			slog.Error(
+				"failed to start match",
+				"session_id", s.ID,
+				"error", err,
+			)
+			s.broadcastUnsolicitedState()
+		}
 		return
 	}
+
 	s.broadcastUnsolicitedState()
 }
 
@@ -685,7 +749,12 @@ func (s *Session) handleSetReady(r *setReadyMsg) {
 	}
 
 	if s.readyToStart() {
-		s.startMatch(r.clientID, r.seq)
+		if err := s.startMatch(r.clientID, r.seq); err != nil {
+			perr := transport.WrapError(transport.CodeInternal, err)
+			perr.SessionID = s.ID
+			member.Sender.Send(transport.EncodeError(r.seq, perr))
+			s.broadcastUnsolicitedState()
+		}
 		return
 	}
 
@@ -704,16 +773,17 @@ func (s *Session) readyToStart() bool {
 
 // Starts the match and broadcasts the first in-progress state. requesterID's copy replies to seq,
 // for the SetReadyRequest that completed readiness; pass "" and 0 when no request caused the start
-func (s *Session) startMatch(requesterID string, seq uint64) {
+func (s *Session) startMatch(requesterID string, seq uint64) error {
 	roles := make(map[string]game.Role, len(s.members))
 	for id, m := range s.members {
 		roles[id] = m.Role
 	}
-	s.current = match.NewMatch(
-		s.Game,
-		append([]string(nil), s.order...),
-		roles,
-	)
+	current, err := match.NewMatch(s.Game, append([]string(nil), s.order...), roles)
+	if err != nil {
+		return err
+	}
+	s.current = current
+	s.Metrics.Inc(admin.MatchesStarted)
 
 	// Record metadata for the new match.
 	s.matchNumber++
@@ -741,11 +811,8 @@ func (s *Session) startMatch(requesterID string, seq uint64) {
 		)
 	}
 
-	// Track match creation for administration metrics.
-	if s.Metrics != nil {
-		s.Metrics.Inc(admin.MatchesStarted)
-	}
 	s.broadcastState(requesterID, seq)
+	return nil
 }
 
 func (s *Session) recordMatchAction(
@@ -932,9 +999,33 @@ func (s *Session) saveTerminalMatch(
 	}
 }
 
+// Accepted actions of the current match, in order, for replay
+func (s *Session) acceptedActions() []game.Action {
+	actions := make([]game.Action, 0, len(s.matchActions))
+	for _, a := range s.matchActions {
+		if a.Outcome != persistence.ActionAccepted {
+			continue
+		}
+		actions = append(actions, game.Action{
+			ID:      uint64(a.Seq),
+			ActorID: a.ClientID,
+			Payload: append([]byte(nil), a.Payload...),
+		})
+	}
+	return actions
+}
+
 func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndReason) {
-	s.history = append(s.history, MatchResult{Turns: s.current.Turns, Result: result, EndReason: reason})
-	s.broadcastMatchEnded(result, s.current.Turns, reason)
+	s.history = append(s.history, MatchResult{
+		Turns:       s.current.Turns,
+		Result:      result,
+		EndReason:   reason,
+		Seed:        s.current.Seed,
+		RosterOrder: append([]string(nil), s.current.RosterOrder...),
+		Roles:       cloneRoles(s.current.Roles),
+		Actions:     s.acceptedActions(),
+	})
+	s.broadcastMatchEnded(result, s.current.Turns, reason, s.current.Seed)
 
 	// Persist the completed match.
 	termination := string(result.TerminationReason())
@@ -949,9 +1040,17 @@ func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndRea
 	for _, m := range s.members {
 		m.Ready = false
 	}
-
+	s.promoteOwner() // the owner may have left during the match
 	s.stateVersion++
 	s.broadcastUnsolicitedState()
+}
+
+func cloneRoles(roles map[string]game.Role) map[string]game.Role {
+	copied := make(map[string]game.Role, len(roles))
+	for id, role := range roles {
+		copied[id] = role
+	}
+	return copied
 }
 
 func (s *Session) handleLegalMoves(l *legalMovesMsg) {
@@ -981,7 +1080,7 @@ func (s *Session) handlePublicInfo(i *publicInfoMsg) {
 func (s *Session) handleHistory(h *historyMsg) {
 	matches := make([]transport.MatchResult, len(s.history))
 	for i, r := range s.history {
-		matches[i] = s.transportResult(r.Result, r.Turns, r.EndReason)
+		matches[i] = s.transportResult(r.Result, r.Turns, r.EndReason, r.Seed)
 	}
 	h.reply <- matches
 }
@@ -1010,8 +1109,8 @@ func (s *Session) viewFor(memberID string) transport.StateUpdate {
 		GameID:        s.GameName,
 		Status:        transport.StatusWaiting,
 		Players:       s.players(),
-		OwnerPlayerID: s.Owner(),
 		StateVersion:  s.stateVersion,
+		OwnerPlayerID: s.Owner(),
 		JoinToken:     s.joinTokenValue(),
 	}
 	if s.current != nil {
@@ -1048,7 +1147,7 @@ func (s *Session) broadcastState(requesterID string, seq uint64) {
 }
 
 // Convert a finished match result to wire form
-func (s *Session) transportResult(result game.MatchResult, turns int, reason transport.MatchEndReason) transport.MatchResult {
+func (s *Session) transportResult(result game.MatchResult, turns int, reason transport.MatchEndReason, seed int64) transport.MatchResult {
 	// TODO: per-player summaries from the action log
 	winners := result.GetWinnerIDs()
 	return transport.MatchResult{
@@ -1058,11 +1157,12 @@ func (s *Session) transportResult(result game.MatchResult, turns int, reason tra
 		Reason:            reason,
 		TerminationReason: string(result.TerminationReason()),
 		Turns:             uint32(turns),
+		RandomSeed:        seed,
 	}
 }
 
-func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int, reason transport.MatchEndReason) {
-	payload := transport.EncodeMatchResult(s.transportResult(result, turns, reason))
+func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int, reason transport.MatchEndReason, seed int64) {
+	payload := transport.EncodeMatchResult(s.transportResult(result, turns, reason, seed))
 	for _, m := range s.members {
 		if m.Connected {
 			m.Sender.Send(payload) // identical for every recipient, so the slice is shared

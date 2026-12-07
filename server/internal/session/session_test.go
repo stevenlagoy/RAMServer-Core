@@ -17,6 +17,7 @@ import (
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	pb "github.com/stevenlagoy/ramserver-core/server/gen/ramserver/v1"
+	"github.com/stevenlagoy/ramserver-core/server/internal/match"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -780,6 +781,10 @@ func (g *spectatorGame) Roles() []game.RoleSpec {
 	return []game.RoleSpec{{Name: game.RolePlayer, Min: 1, Max: 1}, {Name: game.RoleSpectator}}
 }
 
+func (g *spectatorGame) OnMemberLeave(state game.GameState, clientID string) game.GameState {
+	return state
+}
+
 // reasonGame ends its match with a winner and a game-defined termination reason
 type reasonGame struct{ StubGame.StubGame }
 
@@ -878,8 +883,16 @@ func TestMatchResultCarriesReasonAndTurnsAndIsKeptInHistory(t *testing.T) {
 		result := f.next(t).GetMatchResult()
 		winners := result.GetWinnerPlayerIds()
 		if result == nil || result.GetDraw() || len(winners) != 1 || winners[0] != "a" ||
-			result.GetTerminationReason() != "TEST_REASON" || result.GetTurns() != 4 {
+			result.GetTerminationReason() != "TEST_REASON" || result.GetTurns() != 4 ||
+			result.GetRandomSeed() == 0 {
 			t.Fatalf("%s: unexpected MatchResult %v", name, result)
+		}
+		if name == "a" {
+			matchSeed := result.GetRandomSeed()
+			history := s.History(ctx)
+			if len(history) != 1 || history[0].RandomSeed != matchSeed {
+				t.Fatalf("finished match seed = %d, history = %+v", matchSeed, history)
+			}
 		}
 	}
 
@@ -890,6 +903,24 @@ func TestMatchResultCarriesReasonAndTurnsAndIsKeptInHistory(t *testing.T) {
 	if h := history[0]; h.Draw || h.TerminationReason != "TEST_REASON" || h.Turns != 4 || h.SessionID != "s1" ||
 		len(h.WinnerPlayerIDs) != 1 || h.WinnerPlayerIDs[0] != "a" {
 		t.Fatalf("unexpected history entry %+v", h)
+	}
+	recorded := s.history[0]
+	if recorded.Seed == 0 || len(recorded.Actions) != 4 ||
+		len(recorded.RosterOrder) != 2 || recorded.Roles["a"] != game.RolePlayer {
+		t.Fatalf("incomplete replay record: %+v", recorded)
+	}
+	replayed, err := match.ReplayMatch(
+		s.Game,
+		recorded.RosterOrder,
+		recorded.Roles,
+		recorded.Seed,
+		recorded.Actions,
+	)
+	if err != nil {
+		t.Fatalf("ReplayMatch: %v", err)
+	}
+	if replayed.Turns != recorded.Turns {
+		t.Fatalf("replayed turns = %d, want %d", replayed.Turns, recorded.Turns)
 	}
 }
 
@@ -996,6 +1027,41 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 
 	if err := s.GenerateJoinToken(ctx, "outsider", 7); err == nil {
 		t.Fatal("expected an error for a non-member")
+	}
+}
+
+// hostGame gives the owner a host role, and lets anyone act at any time
+type hostGame struct{ StubGame.StubGame }
+
+func (g *hostGame) OwnerRole() game.Role { return "host" }
+
+func (g *hostGame) Roles() []game.RoleSpec {
+	return []game.RoleSpec{{Name: game.RolePlayer, Max: 2}, {Name: "host", Max: 1}}
+}
+
+func (g *hostGame) AllowsOutOfTurn(game.GameState, game.Action) bool { return true }
+
+func (g *hostGame) OnMemberLeave(state game.GameState, clientID string) game.GameState { return state }
+
+// An owner who leaves mid-match is replaced in their role once the match ends
+func TestOwnerRoleIsReassignedAfterTheMatch(t *testing.T) {
+	s, ctx := startSession(t, &hostGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b", "c")
+	s.Leave(ctx, "a")
+
+	roleOfB := func() (string, transport.SessionStatus) {
+		info, _ := s.PublicInfo(ctx)
+		return info.Players[0].Role, info.Status
+	}
+	if role, _ := roleOfB(); role != "player" {
+		t.Fatalf("role during the match = %s, want player", role)
+	}
+	version := senders["b"].next(t).GetStateUpdate().GetStateVersion()
+	for i := range uint64(4) {
+		s.Submit(ctx, game.Action{ID: 10 + i, ActorID: "b", Payload: []byte("NoOp")}, s.ID, version+i, senders["b"])
+	}
+	if role, status := roleOfB(); role != "host" || status != transport.StatusWaiting {
+		t.Fatalf("after the match: role = %s, status = %v; want host, waiting", role, status)
 	}
 }
 

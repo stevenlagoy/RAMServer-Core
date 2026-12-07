@@ -1,6 +1,6 @@
 # RAMServer Wire Protocol - v1
 
-Protocol Version: 1.3
+Protocol Version: 1.4
 
 The protocol defines every message exchanged between game clients and the RAMServer core, over TCP ([framing](framing.md)) or WebSocket ([WebSocket transport](websocket.md)). It lets clients written in any language connect, authenticate, join a game session, submit moves, and receive state updates and match results. Game-specific moves and state are carried as opaque bytes, so the core stays game-agnostic and only each game's ruleset interprets them.
 
@@ -322,6 +322,7 @@ Usable in any phase. When it answers a specific request, the envelope's `in_repl
 - `reason` - why the match ended; see `MatchEndReason` below.
 - `termination_reason` - the game's own name for how the match ended, such as `CHECKMATE` or `RESIGNATION`. Empty if the game does not give one. `reason` stays a generic category.
 - `turns` - how many actions were applied during the match.
+- `random_seed` - the server-generated seed used for match randomness. It is included only in results for completed matches and their history, so it can be used with the server-recorded action log to replay the match.
 
 **`MatchEndReason`**
 
