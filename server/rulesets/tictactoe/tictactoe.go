@@ -118,6 +118,11 @@ func (*Game) ReadyToStart(roster map[string]game.Role, ready map[string]bool) bo
 	return players == 2
 }
 
+// NewStateWithSeed ignores the seed, because tic-tac-toe has no randomness.
+func (g *Game) NewStateWithSeed(rosterOrder []string, roles map[string]game.Role, _ int64) game.GameState {
+	return g.NewState(rosterOrder, roles)
+}
+
 // NewState seats the first two players in join order: the first plays X and moves first.
 func (*Game) NewState(rosterOrder []string, roles map[string]game.Role) game.GameState {
 	s := State{Turn: seatX, LastMove: noCell, Winner: noSeat, Resigned: noSeat}

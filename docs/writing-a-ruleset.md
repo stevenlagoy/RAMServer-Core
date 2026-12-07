@@ -40,8 +40,8 @@ developers: you never need, and should never try, to look at the server's own co
   given. `Apply` returns a new state. If your state is a struct containing slices, arrays behind
   pointers, or maps, copy them before changing anything. The server may keep earlier states.
 - **Be deterministic.** Given the same state and action, return the same result. Don't read the clock or
-  random numbers inside `Validate`/`Apply`/`Outcome` (do it in `NewState` if a game needs randomness,
-  and store the result in the state).
+  random numbers inside `Validate`/`Apply`/`Outcome`. If a game needs randomness, use the seed passed
+  to `NewStateWithSeed` and store the result in the state.
 - **Don't panic.** The server recovers from a panic, but the request that caused it fails with
   `ERROR_CODE_INTERNAL`. Return errors instead.
 - **Use member IDs only as opaque strings.** They are the server-issued `player_id`s. Don't parse them.
@@ -80,7 +80,7 @@ Decides when a waiting lobby starts its match.
   ready. Decide whether spectators need to be ready (usually not).
 - When it returns true, the match starts immediately.
 
-### `NewState(rosterOrder []string, roles map[string]Role) GameState`
+### `NewStateWithSeed(rosterOrder []string, roles map[string]Role, seed int64) GameState`
 
 Creates the state at the start of a match.
 
@@ -89,6 +89,10 @@ Creates the state at the start of a match.
 - Assign seats here, for example the first player is X and moves first. Store everything you will need
   later, including the player IDs, in the state.
 - Called again for each new match in the same session (a rematch), with the current roster.
+- `seed` is a random number the server generates for each match. Use it for anything random, such as
+  shuffling a deck (`rand.New(rand.NewSource(seed))`), so the match can be replayed from its seed and
+  actions. Clients receive it in the final `MatchResult` as `random_seed`. A game without randomness
+  ignores it.
 
 ### `ActiveTurn(state GameState) []string`
 
@@ -152,7 +156,7 @@ Reports whether the match is over.
   `termination_reason` (your `Reason` string), and `turns` (the number of applied actions).
   `Result.Scores` is not currently sent to clients.
 - After a match ends, the session returns to waiting, **every member's ready flag is cleared**, and a new
-  match starts through `ReadyToStart` and `NewState` once players ready up again.
+  match starts through `ReadyToStart` and `NewStateWithSeed` once players ready up again.
 - If you want a series of games (best of three, and so on), keep it inside one match: track the series
   in your state and only report an outcome when the series is decided.
 
@@ -188,11 +192,32 @@ Small key/value facts sent with each in-progress `StateUpdate` as `annotations`,
 to decode the view for them: for example `"moves": "5"` or `"winning_line": "0,4,8"`. Document your
 keys. Clients ignore keys they don't know.
 
+### `OwnerRoleAssigner`
+
+```go
+OwnerRole() Role
+```
+
+Gives the session owner a particular role, such as the dealer in Go Fish. The first member to join gets
+it, and if the owner leaves, the new owner gets it as soon as it's free. If the owner leaves during a
+match, the role moves when the match ends. The role must be listed in `Roles()`.
+
+### `LeaveHandler`
+
+```go
+OnMemberLeave(state GameState, memberID string) GameState
+```
+
+Decides what happens when a member leaves during a match, or disconnects and doesn't reconnect within
+the grace period. Return the state with the member removed, for example with their cards returned to
+the deck. If `Outcome` reports that state as finished, the match ends with `MATCH_END_REASON_FORFEIT`
+(or `MATCH_END_REASON_DISCONNECT`). Otherwise play continues without them.
+
 ## The match lifecycle, end to end
 
 1. Members join. Each gets a role from `Roles()`.
 2. Members send `SetReadyRequest`. After each change, `ReadyToStart` decides whether to start.
-3. Start: `NewState(rosterOrder, roles)`, then every member receives an in-progress `StateUpdate`
+3. Start: `NewStateWithSeed(rosterOrder, roles, seed)`, then every member receives an in-progress `StateUpdate`
    built with `ViewFor` (and `Annotations`, if implemented).
 4. A member sends `ActionRequest`. The server checks they are a member, then `ActiveTurn` (unless
    `AllowsOutOfTurn`), then `Validate`. On success: `Apply`, broadcast, `Outcome`.
@@ -202,10 +227,13 @@ keys. Clients ignore keys they don't know.
 Membership while a match runs:
 
 - Members cannot join a session whose match has started.
-- If a player leaves during a match, the server removes them from the session but does not tell your
-  game, and the match is not ended for you. If it may be their turn, the match can get stuck. Giving
-  players a way to end a match themselves, such as a resign action through `OutOfTurnActions`, avoids
-  this.
+- If a member's connection drops, they keep their seat for a grace period (15 seconds by default) and
+  can reconnect with their reconnect token. Your game isn't told about the disconnect.
+- If a member leaves during a match, or doesn't reconnect in time, and your game implements
+  `LeaveHandler`, the game decides what happens (see above).
+- Without `LeaveHandler`, a spectator leaving doesn't affect the match. Any other member leaving ends
+  it, with every remaining non-spectator as the winner: `MATCH_END_REASON_FORFEIT` for leaving, or
+  `MATCH_END_REASON_DISCONNECT` for not reconnecting.
 
 ## Testing
 

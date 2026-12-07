@@ -251,13 +251,13 @@ reaches the game at all.
   `MatchResult` the lobby waits, both players ready up again, and `MatchHistoryRequest` returns every
   finished game in the session. A best-of-N inside one match would need its own score encoding and
   would hide individual games from the match history.
-- **X is the first player in join order, in every match.** `NewState` receives only the roster, not how
-  many matches the session has played, so the game can't alternate who starts in a rematch. A client
+- **X is the first player in join order, in every match.** `NewStateWithSeed` receives only the roster and
+  a random seed, not how many matches the session has played, so the game can't alternate who starts in a rematch. A client
   that wants alternation can have the players leave and rejoin in the other order. See the questions
   below.
-- **Resigning is allowed out of turn.** If a player leaves or stops responding mid-match, the server
-  doesn't tell the game, and the match would otherwise be stuck on their turn. With `resign` the
-  remaining player can always end the match. It's offered in `LegalActions` to both players, because
+- **Resigning is allowed out of turn.** Either player can concede at any time. When this ruleset was
+  written, `resign` was also the only way to end a match after the opponent left. The server now ends
+  that match itself (see question 2 below). It's offered in `LegalActions` to both players, because
   the compliance tests require that everything `Validate` accepts from a member who can send it is
   listed.
 - **A fixed-length ASCII view and one-byte moves.** These are trivial to build and parse in C (no
@@ -287,14 +287,16 @@ These weren't answered by the documentation in this repository. The choice made 
    says the game is not told and the match is not ended. `game.Game` has no hook for it. Chosen: the
    remaining player can resign to end the match, with termination reason `RESIGNATION`. That names the
    leaver as the winner, which is wrong for a forfeit. A "member left" hook, or the server ending the
-   match with `FORFEIT` and the other player as winner, would fix this.
+   match with `FORFEIT` and the other player as winner, would fix this. **Update:** the server now does
+   this. A player who leaves, or doesn't reconnect within the grace period, forfeits, and the remaining
+   player wins. Games can implement `game.LeaveHandler` to decide differently.
 3. **Session status after `MatchResult`.** `docs/protocol.md` says the session moves to
    `SESSION_STATUS_CLOSED`. `docs/writing-a-ruleset.md` and `docs/writing-a-client.md` say it returns to
    waiting for a rematch. This README follows the latter.
 4. **`player_order`.** The protocol says it is "empty until the game sets one", but `game.Game` has no
    way to set it, and it isn't stated how the server fills it. Chosen: seats are given in the view (your
    own mark) and in the `x_player`/`o_player` annotations, so clients don't need `player_order`.
-5. **Alternating the first move in rematches.** `NewState` isn't told the match number or previous
+5. **Alternating the first move in rematches.** `NewStateWithSeed` isn't told the match number or previous
    results, so a game can't alternate X between matches without storing data in the `Game`, which isn't
    allowed. Chosen: X is always the first player in join order.
 6. **Annotations on the final update.** The ruleset guide says annotations come with each in-progress

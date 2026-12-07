@@ -17,8 +17,8 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/internal/server"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/chess"
-	"github.com/stevenlagoy/ramserver-core/server/rulesets/tictactoe"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/gofish"
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/tictactoe"
 )
 
 const defaultAddr = "127.0.0.1:8080"
@@ -37,6 +37,7 @@ func main() {
 	})
 	games.Register("tictactoe", func() game.Game {
 		return &tictactoe.Game{}
+	})
 	games.Register("gofish", func() game.Game {
 		return &gofish.Game{}
 	})
