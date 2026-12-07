@@ -85,6 +85,8 @@ jobs:
           go build -o loadtest ./cmd/loadtest
       - name: Start server and run load test
         shell: bash
+        env:
+          RAMSERVER_PERSISTENCE_BACKEND: firestore
         run: |
           set -euo pipefail
           PORT=8080 ./ramserver-bin > server.log 2>&1 &
