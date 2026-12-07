@@ -2,7 +2,7 @@
 
 Protocol Version: 1.4
 
-The protocol defines every message exchanged between game clients and the RAMServer core over TCP. It lets clients written in any language connect, authenticate, join a game session, submit moves, and receive state updates and match results. Game-specific moves and state are carried as opaque bytes, so the core stays game-agnostic and only each game's ruleset interprets them.
+The protocol defines every message exchanged between game clients and the RAMServer core, over TCP ([framing](framing.md)) or WebSocket ([WebSocket transport](websocket.md)). It lets clients written in any language connect, authenticate, join a game session, submit moves, and receive state updates and match results. Game-specific moves and state are carried as opaque bytes, so the core stays game-agnostic and only each game's ruleset interprets them.
 
 This document explains every message, field, and enum in the schema, and the order in which messages are exchanged. For how bytes are delimited on the TCP stream, see [Message Framing](framing.md).
 
@@ -185,7 +185,7 @@ The core and the game split responsibility:
 
 - `session_id` - the session the player left.
 
-**Disconnects.** If a member's connection drops without a `LeaveSessionRequest`, the player stays a member and the server broadcasts a `StateUpdate` with that player's `connected` set to `false`. Their seat stays taken: the session is not offered to other players by matchmaking or `ListSessionsResponse` as having room for them. The player has a server-configured grace period, 60 seconds by default, to resume (see **Resuming player** above). If they do not resume in time, they are removed as if they had left; if this ends an in-progress match, its `MatchResult` has `reason` `MATCH_END_REASON_DISCONNECT` and `termination_reason` `DISCONNECT`. While a player is disconnected, the game decides whether play pauses or continues around them. Reconnect tokens are kept only while the server runs, so they stop working after a restart.
+**Disconnects.** If a member's connection drops without a `LeaveSessionRequest`, the player stays a member and the server broadcasts a `StateUpdate` with that player's `connected` set to `false`. Their seat stays taken: the session is not offered to other players by matchmaking or `ListSessionsResponse` as having room for them. The player has a server-configured grace period, 15 seconds by default, to resume (see **Resuming player** above). If they do not resume in time, they are removed as if they had left; if this ends an in-progress match, its `MatchResult` has `reason` `MATCH_END_REASON_DISCONNECT` and `termination_reason` `DISCONNECT`. While a player is disconnected, the game decides whether play pauses or continues around them. Reconnect tokens are kept only while the server runs, so they stop working after a restart.
 
 **`ActionRequest`**
 

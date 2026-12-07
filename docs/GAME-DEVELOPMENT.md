@@ -28,7 +28,7 @@ Every `Game` implementation must provide the following methods:
 | Method                          | Responsibility                                                                                                                                        |
 |---------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Roles()`                       | Defines the roles available in the game and the permitted number of participants for each role.                                                       |
-| `NewState(rosterOrder, roles)`  | Creates the initial `GameState` for a new match using the participant order and assigned roles.                                                       |
+| `NewStateWithSeed(rosterOrder, roles, seed)` | Creates the initial `GameState` for a new match using the participant order, assigned roles, and a server-generated random seed. Games without randomness ignore the seed. |
 | `LegalActions(state, memberID)` | Returns the actions a participant may currently take.                                                                                                 |
 | `Validate(state, action)`       | Determines whether a submitted action is legal in the current state. Must not modify the state.                                                       |
 | `Apply(state, action)`          | Returns the state resulting from an action. The caller is responsible for validation before applying it. Must not modify the supplied state in place. |
@@ -75,6 +75,18 @@ Its `Annotations(state, memberID)` method returns a map of annotation names to v
 
 This can expose useful information to clients without requiring them to interpret the game's internal state representation.
 
+#### OwnerRoleAssigner
+
+Implement `game.OwnerRoleAssigner` when the session owner must have a particular role, such as the dealer in Go Fish.
+
+Its `OwnerRole()` method returns that role. The first member to join receives it, and when the owner leaves, the new owner receives it once it is free.
+
+#### LeaveHandler
+
+Implement `game.LeaveHandler` when the game can decide what happens if a member leaves mid-match or does not reconnect within the grace period.
+
+Its `OnMemberLeave(state, memberID)` method returns the state without that member. If `Outcome` reports the new state as finished, the match ends as a forfeit or disconnect. Otherwise play continues. Without a `LeaveHandler`, a spectator leaving is ignored, and any other member leaving ends the match with every remaining non-spectator as the winner.
+
 ### Implementation Guidance
 
 A typical ruleset implementation should:
@@ -83,7 +95,7 @@ A typical ruleset implementation should:
 2. Implement all nine required `Game` methods.
 3. Keep all match-specific data in `GameState`.
 4. Return independent state values from `Apply`.
-5. Implement `OutOfTurnActions` or `Annotator` only when the game needs those capabilities.
+5. Implement `OutOfTurnActions`, `Annotator`, `OwnerRoleAssigner`, or `LeaveHandler` only when the game needs those capabilities.
 6. Register the ruleset with the server's game registry.
 
 See the existing rulesets and `StubGame` for implementation examples.
