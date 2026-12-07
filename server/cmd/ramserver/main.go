@@ -72,8 +72,6 @@ func main() {
         Handler:           handler,
         ReadHeaderTimeout: 10 * time.Second,
     }
-			ReadHeaderTimeout: 10 * time.Second,
-		}
 
 		go func() {
 			log.Printf("HTTP/WebSocket server listening on %s", addr)
