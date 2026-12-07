@@ -163,7 +163,7 @@ jobs:
             sed -n '1,200p' server.log
             exit 1
           fi
-          
+
           ./loadtest --target ws://127.0.0.1:8080/connect --clients 2 --duration 30s
 
       - name: Upload load-test output
