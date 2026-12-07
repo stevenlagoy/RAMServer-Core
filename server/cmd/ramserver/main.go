@@ -51,8 +51,10 @@ func main() {
 		defer cloudStore.Close()
 
 		addr := ":" + port
-    cfg := server.DefaultConfig()
-    cfg.Hub = hub
+
+		hub := server.NewHub()
+		cfg := server.DefaultConfig()
+		cfg.Hub = hub
 
     adminHandler, err := startCloudAdmin(hub)
     if err != nil {
