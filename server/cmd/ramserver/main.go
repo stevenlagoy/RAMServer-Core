@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -46,49 +45,54 @@ func main() {
 		return &ultimatetictactoe.Game{}
 	})
 
+	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
+		games.Register("stub", func() game.Game {
+			return &StubGame.StubGame{}
+		})
+	}
+
+	var store persistence.Store
+	var closeStore func()
+
 	switch os.Getenv("RAMSERVER_DEPLOYMENT_MODE") {
 	case "cloud":
-		runCloudServer(ctx, games)
+		cloudStore := openCloudStore(ctx)
+		store = cloudStore
+		closeStore = func() {
+			cloudStore.Close()
+		}
+
 	case "", "local":
-		runLocalServer(ctx, games)
+		localStore := openLocalStore(ctx)
+		store = localStore
+		closeStore = func() {
+			localStore.Close()
+		}
+
 	default:
 		log.Fatalf(
-			"Invalid RAMSERVER_DEPLOYMENT_MODE: %q (expected local or cloud)",
+			"Invalid RAMSERVER_DEPLOYMENT_MODE: %q",
 			os.Getenv("RAMSERVER_DEPLOYMENT_MODE"),
 		)
 	}
-}
-
-func runCloudServer(ctx context.Context, games *game.Registry) {
-	port := os.Getenv("PORT")
-	if port == "" {
-		log.Fatal("Cloud deployment requires PORT")
-	}
-
-	if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
-		log.Fatal("Cloud deployment requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
-	}
-
-	projectID := os.Getenv("FIRESTORE_PROJECT_ID")
-	if projectID == "" {
-		projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
-	}
-
-	cloudStore, err := persistence.OpenFirestore(ctx, projectID)
-	if err != nil {
-		log.Fatalf("Failed to initialize Firestore: %v", err)
-	}
-	defer cloudStore.Close()
-
-	addr := ":" + port
+	defer closeStore()
 
 	hub := server.NewHub()
 	cfg := server.DefaultConfig()
 	cfg.Hub = hub
 
-	adminHandler, err := startCloudAdmin(hub)
-	if err != nil {
-		log.Fatalf("Error starting the Cloud Run admin API: %v", err)
+	var adminHandler http.Handler
+
+	if os.Getenv("RAMSERVER_DEPLOYMENT_MODE") == "cloud" {
+		var err error
+		adminHandler, err = startCloudAdmin(hub)
+		if err != nil {
+			log.Fatalf("Error starting Cloud Run admin API: %v", err)
+		}
+	} else {
+		if err := startAdmin(ctx, hub); err != nil {
+			log.Fatalf("Error starting local admin API: %v", err)
+		}
 	}
 
 	handler := server.NewWebSocketHandler(
@@ -96,17 +100,17 @@ func runCloudServer(ctx context.Context, games *game.Registry) {
 		cfg,
 		games,
 		adminHandler,
-		cloudStore,
+		store,
 	)
 
 	httpServer := &http.Server{
-		Addr:              addr,
+		Addr:              serverAddress(),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("HTTP/WebSocket server listening on %s", addr)
+		log.Printf("HTTP/WebSocket server listening on %s", httpServer.Addr)
 
 		if err := httpServer.ListenAndServe(); err != nil &&
 			!errors.Is(err, http.ErrServerClosed) {
@@ -117,12 +121,13 @@ func runCloudServer(ctx context.Context, games *game.Registry) {
 	<-ctx.Done()
 	log.Println("Shutdown signal received")
 
-	// Finish session actors and terminal match saves before closing Firestore.
+	// Finish active sessions and persist terminal match state before
+	// closing the underlying persistence store.
 	handler.Shutdown()
 
 	shutdownCtx, cancel := context.WithTimeout(
 		context.Background(),
-		5*time.Second,
+		10*time.Second,
 	)
 	defer cancel()
 
@@ -131,17 +136,45 @@ func runCloudServer(ctx context.Context, games *game.Registry) {
 	}
 }
 
-func runLocalServer(ctx context.Context, games *game.Registry) {
-	// RAMSERVER_ADDR takes precedence. Otherwise, honor PORT if supplied.
-	addr := os.Getenv("RAMSERVER_ADDR")
-	if addr == "" {
-		if port := os.Getenv("PORT"); port != "" {
-			addr = ":" + port
-		} else {
-			addr = defaultAddr
+func serverAddress() string {
+	if os.Getenv("RAMSERVER_DEPLOYMENT_MODE") == "cloud" {
+		port := os.Getenv("PORT")
+		if port == "" {
+			log.Fatal("Cloud deployment requires PORT")
 		}
+		return ":" + port
 	}
 
+	if addr := os.Getenv("RAMSERVER_ADDR"); addr != "" {
+		return addr
+	}
+
+	if port := os.Getenv("PORT"); port != "" {
+		return ":" + port
+	}
+
+	return defaultAddr
+}
+
+func openCloudStore(ctx context.Context) *persistence.FirestoreStore {
+	if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
+		log.Fatal("Cloud deployment requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
+	}
+
+	projectID := os.Getenv("FIRESTORE_PROJECT_ID")
+	if projectID == "" {
+		projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
+	}
+
+	store, err := persistence.OpenFirestore(ctx, projectID)
+	if err != nil {
+		log.Fatalf("Failed to initialize Firestore: %v", err)
+	}
+
+	return store
+}
+
+func openLocalStore(ctx context.Context) *persistence.RecoverableStore {
 	dbPath := os.Getenv("RAMSERVER_DB_PATH")
 	if dbPath == "" {
 		dbPath = "data/ramserver.sqlite"
@@ -149,9 +182,8 @@ func runLocalServer(ctx context.Context, games *game.Registry) {
 
 	sqliteStore, err := persistence.Open(dbPath)
 	if err != nil {
-		log.Fatalf("Failed to initialize persistence: %v", err)
+		log.Fatalf("Failed to initialize SQLite: %v", err)
 	}
-	defer sqliteStore.Close()
 
 	pendingDir := os.Getenv("RAMSERVER_PENDING_DIR")
 	if pendingDir == "" {
@@ -160,40 +192,14 @@ func runLocalServer(ctx context.Context, games *game.Registry) {
 
 	store := persistence.NewRecoverableStore(sqliteStore, pendingDir)
 
-	recoveryCtx, cancelRecovery := context.WithTimeout(
-		context.Background(),
-		30*time.Second,
-	)
+	recoveryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
 	if err := store.RecoverPending(recoveryCtx); err != nil {
 		log.Printf("Pending match recovery incomplete: %v", err)
 	}
-	cancelRecovery()
 
 	log.Printf("SQLite database initialized at %s", dbPath)
 
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatal("Error creating listener: ", err)
-	}
-	defer listener.Close()
-
-	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
-		games.Register("stub", func() game.Game {
-			return &StubGame.StubGame{}
-		})
-	}
-
-	hub := server.NewHub()
-	if err := startAdmin(ctx, hub); err != nil {
-		log.Fatal("Error starting the admin API: ", err)
-	}
-
-	cfg := server.DefaultConfig()
-	cfg.Hub = hub
-
-	log.Printf("Local server listening on %s", addr)
-
-	if err := server.Serve(ctx, listener, cfg, games, store); err != nil {
-		log.Fatal(err)
-	}
+	return store
 }
