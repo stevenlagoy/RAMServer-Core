@@ -51,8 +51,11 @@ type MatchResult struct {
 	Actions     []game.Action
 }
 
-// Reason for a match ended by a player who didn't reconnect in time
-const disconnectTermination game.TerminationReason = "DISCONNECT"
+// Reasons for a match ended by a player leaving or not reconnecting in time
+const (
+	forfeitTermination    game.TerminationReason = "FORFEIT"
+	disconnectTermination game.TerminationReason = "DISCONNECT"
+)
 
 // Sole actor for everything that happens within: Run goroutine owns members,
 // history, and current Match. Other methods communicate over a channel.
@@ -629,12 +632,15 @@ func (s *Session) handleExpire(e *expireMsg) {
 }
 
 // Ends the match with every other player as the winner
-func (s *Session) endMatchOnDisconnect(clientID string) {
-	// Without a LeaveHandler, terminate without inventing a winner
-	s.endMatch(
-		game.Result{Reason: disconnectTermination},
-		transport.EndDisconnect,
-	)
+// Ends the match after a member left, with every remaining non-spectator as the winner
+func (s *Session) endMatchAfterLeave(termination game.TerminationReason, reason transport.MatchEndReason) {
+	var winners []string
+	for _, id := range s.current.RosterOrder {
+		if m, ok := s.members[id]; ok && m.Role != game.RoleSpectator {
+			winners = append(winners, id)
+		}
+	}
+	s.endMatch(game.Result{WinnerIDs: winners, Reason: termination}, reason)
 }
 
 // Removes clientID; the Session stops once it's empty
@@ -648,6 +654,7 @@ func (s *Session) removeMember(clientID string, disconnected bool) {
 		m.graceTimer.Stop()
 	}
 
+	role := m.Role
 	delete(s.members, clientID)
 
 	for i, id := range s.order {
@@ -692,18 +699,14 @@ func (s *Session) removeMember(clientID string, disconnected bool) {
 				s.endMatch(result, reason)
 				return
 			}
-		} else {
+		} else if role != game.RoleSpectator {
 			// Without a LeaveHandler, the server conservatively ends
 			// the match because it cannot infer the role's significance.
+			// Spectators never affect play, so their leaving is ignored.
 			if disconnected {
-				s.endMatchOnDisconnect(clientID)
+				s.endMatchAfterLeave(disconnectTermination, transport.EndDisconnect)
 			} else {
-				s.endMatch(
-					game.Result{
-						Reason: game.TerminationReason("FORFEIT"),
-					},
-					transport.EndForfeit,
-				)
+				s.endMatchAfterLeave(forfeitTermination, transport.EndForfeit)
 			}
 			return
 		}
