@@ -998,3 +998,92 @@ func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
 		t.Fatal("expected an error for a non-member")
 	}
 }
+
+// connectedIn reports whether id is a member and whether it's connected
+func connectedIn(t *testing.T, s *Session, ctx context.Context, id string) (member, connected bool) {
+	t.Helper()
+	info, ok := s.PublicInfo(ctx)
+	if !ok {
+		t.Fatal("session did not answer PublicInfo")
+	}
+	for _, p := range info.Players {
+		if p.PlayerID == id {
+			return true, p.Connected
+		}
+	}
+	return false, false
+}
+
+// Resuming cancels the earlier grace timer
+func TestResumeCancelsGracePeriod(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	a := newFakeSender()
+	if err := s.Join(ctx, "a", "Alice", 1, a); err != nil {
+		t.Fatal(err)
+	}
+	a.next(t)
+
+	s.Disconnect(ctx, "a", a, 50*time.Millisecond)
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || connected {
+		t.Fatalf("after disconnecting: member = %v, connected = %v; want a member shown disconnected", member, connected)
+	}
+
+	resumed := newFakeSender()
+	if err := s.Resume(ctx, "a", "token", 7, resumed); err != nil {
+		t.Fatal(err)
+	}
+	if auth := resumed.next(t); auth.GetAuthResponse().GetSessionId() != s.ID || auth.GetInReplyTo() != 7 {
+		t.Fatalf("expected the AuthResponse to 7 naming the session first, got %v", auth)
+	}
+	if state := resumed.next(t); state.GetStateUpdate() == nil || state.GetInReplyTo() != 0 {
+		t.Fatalf("expected the current state next, unsolicited, got %v", state)
+	}
+
+	s.Disconnect(ctx, "a", resumed, time.Minute)
+	time.Sleep(150 * time.Millisecond) // past the first grace period
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || connected {
+		t.Fatalf("after disconnecting again: member = %v, connected = %v; want a member shown disconnected", member, connected)
+	}
+}
+
+// A replaced connection closing doesn't disconnect the player
+func TestDisconnectFromReplacedConnectionIsIgnored(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	old := newFakeSender()
+	if err := s.Join(ctx, "a", "Alice", 1, old); err != nil {
+		t.Fatal(err)
+	}
+	old.next(t)
+	if err := s.Resume(ctx, "a", "token", 2, newFakeSender()); err != nil {
+		t.Fatal(err)
+	}
+
+	s.Disconnect(ctx, "a", old, time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if member, connected := connectedIn(t, s, ctx, "a"); !member || !connected {
+		t.Fatalf("member = %v, connected = %v; want a connected member", member, connected)
+	}
+}
+
+// A player without a seat can't resume into the session
+func TestResumeWithoutSeatFails(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	if err := s.Resume(ctx, "nobody", "token", 1, newFakeSender()); !errors.Is(err, ErrNotInSession) {
+		t.Fatalf("err = %v, want ErrNotInSession", err)
+	}
+}
+
+// A spectator whose grace period ends is removed without ending the match
+func TestSpectatorExpiryKeepsMatchRunning(t *testing.T) {
+	s, ctx := startSession(t, &spectatorGame{})
+	senders, _ := startMatch(t, s, ctx, "a", "b")
+
+	s.Disconnect(ctx, "b", senders["b"], time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if member, _ := connectedIn(t, s, ctx, "b"); member {
+		t.Fatal("spectator b should have been removed")
+	}
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress {
+		t.Fatalf("status = %v, want the match still in progress", info.Status)
+	}
+}

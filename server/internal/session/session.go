@@ -32,15 +32,23 @@ type Member struct {
 	Sender      Sender
 	Role        game.Role
 	Ready       bool
+	Connected   bool  // false while their seat is held for a reconnect
 	Accepted    int64 // actions the game applied for this member
 	Rejected    int64 // actions refused for this member
+
+	graceGen   uint64      // bumped on each disconnect so stale expiries are ignored
+	graceTimer *time.Timer // removes the member when the grace period ends
 }
 
 // One completed round for Session history and leaderboards
 type MatchResult struct {
-	Turns  int
-	Result game.MatchResult
+	Turns     int
+	Result    game.MatchResult
+	EndReason transport.MatchEndReason
 }
+
+// Reason for a match ended by a player who didn't reconnect in time
+const disconnectTermination game.TerminationReason = "DISCONNECT"
 
 // Sole actor for everything that happens within: Run goroutine owns members,
 // history, and current Match. Other methods communicate over a channel.
@@ -134,8 +142,28 @@ type sessionMsg struct {
 	publicInfo        *publicInfoMsg
 	info              *infoMsg
 	history           *historyMsg
+	disconnect        *disconnectMsg
+	resume            *resumeMsg
+	expire            *expireMsg
 	closeReq          *closeMsg
 	generateJoinToken *generateJoinTokenMsg
+}
+
+type disconnectMsg struct {
+	clientID string
+	sender   Sender // the connection that closed
+	grace    time.Duration
+}
+type resumeMsg struct {
+	clientID       string
+	reconnectToken string
+	seq            uint64 // AuthRequest sequence to reply to
+	sender         Sender
+	reply          chan error
+}
+type expireMsg struct {
+	clientID string
+	gen      uint64 // graceGen when the timer started
 }
 
 type submitMsg struct {
@@ -253,6 +281,8 @@ func (m sessionMsg) closeReply() {
 		close(m.info.reply)
 	case m.history != nil:
 		close(m.history.reply)
+	case m.resume != nil:
+		close(m.resume.reply)
 	case m.generateJoinToken != nil:
 		close(m.generateJoinToken.reply)
 	}
@@ -336,6 +366,24 @@ func (s *Session) GenerateJoinToken(ctx context.Context, clientID string, seq ui
 		seq:      seq,
 		reply:    reply,
 	}}) {
+		return s.noReplyErr(ctx)
+	}
+	err, ok := await(ctx, s, reply)
+	if !ok {
+		return s.noReplyErr(ctx)
+	}
+	return err
+}
+
+// Holds clientID's seat for grace, then removes them if they haven't resumed
+func (s *Session) Disconnect(ctx context.Context, clientID string, sender Sender, grace time.Duration) {
+	s.send(ctx, sessionMsg{disconnect: &disconnectMsg{clientID: clientID, sender: sender, grace: grace}})
+}
+
+// Moves clientID's seat to sender and sends it the AuthResponse, then the current state
+func (s *Session) Resume(ctx context.Context, clientID, reconnectToken string, seq uint64, sender Sender) error {
+	reply := make(chan error, 1)
+	if !s.send(ctx, sessionMsg{resume: &resumeMsg{clientID: clientID, reconnectToken: reconnectToken, seq: seq, sender: sender, reply: reply}}) {
 		return s.noReplyErr(ctx)
 	}
 	err, ok := await(ctx, s, reply)
@@ -455,6 +503,12 @@ func (s *Session) handle(msg sessionMsg) {
 		s.handleClose(msg.closeReq)
 	case msg.generateJoinToken != nil:
 		s.handleGenerateJoinToken(msg.generateJoinToken)
+	case msg.disconnect != nil:
+		s.handleDisconnect(msg.disconnect)
+	case msg.resume != nil:
+		s.handleResume(msg.resume)
+	case msg.expire != nil:
+		s.handleExpire(msg.expire)
 	}
 }
 
@@ -479,7 +533,7 @@ func (s *Session) handleJoin(j *joinMsg) {
 	if _, exists := s.members[j.clientID]; !exists {
 		s.order = append(s.order, j.clientID) // only after the join is accepted, so a rejected joiner never gets a turn
 	}
-	s.members[j.clientID] = &Member{ClientID: j.clientID, DisplayName: j.displayName, Sender: j.sender, Role: role}
+	s.members[j.clientID] = &Member{ClientID: j.clientID, DisplayName: j.displayName, Sender: j.sender, Role: role, Connected: true}
 	s.Metrics.Inc(admin.JoinsSucceeded)
 	s.stateVersion++
 	j.reply <- nil
@@ -501,12 +555,77 @@ func (s *Session) assignRole() game.Role {
 }
 
 func (s *Session) handleLeave(l *leaveMsg) {
-	if _, exists := s.members[l.clientID]; !exists {
+	s.removeMember(l.clientID)
+}
+
+func (s *Session) handleDisconnect(d *disconnectMsg) {
+	m, ok := s.members[d.clientID]
+	if !ok || m.Sender != d.sender {
+		return // already left, or resumed on a newer connection
+	}
+	m.Connected = false
+	m.graceGen++
+	gen := m.graceGen
+	m.graceTimer = time.AfterFunc(d.grace, func() {
+		s.send(context.Background(), sessionMsg{expire: &expireMsg{clientID: d.clientID, gen: gen}})
+	})
+	s.stateVersion++
+	s.broadcastUnsolicitedState()
+}
+
+func (s *Session) handleResume(r *resumeMsg) {
+	m, ok := s.members[r.clientID]
+	if !ok {
+		r.reply <- ErrNotInSession
 		return
 	}
-	delete(s.members, l.clientID)
+	if m.graceTimer != nil {
+		m.graceTimer.Stop()
+		m.graceTimer = nil
+	}
+	m.Sender = r.sender
+	m.Connected = true
+	s.stateVersion++
+	r.reply <- nil
+	// Sent here so the AuthResponse arrives before any StateUpdate
+	r.sender.Send(transport.EncodeAuthResponse(r.seq, r.clientID, r.reconnectToken, s.ID))
+	s.broadcastUnsolicitedState()
+}
+
+func (s *Session) handleExpire(e *expireMsg) {
+	m, ok := s.members[e.clientID]
+	if !ok || m.Connected || m.graceGen != e.gen {
+		return // stale: left, resumed, or disconnected again
+	}
+	if s.current != nil && m.Role == game.RolePlayer {
+		s.endMatchOnDisconnect(e.clientID)
+	}
+	s.removeMember(e.clientID)
+}
+
+// Ends the match with every other player as the winner
+func (s *Session) endMatchOnDisconnect(clientID string) {
+	var winners []string
+	for _, id := range s.current.RosterOrder {
+		if m, ok := s.members[id]; ok && id != clientID && m.Role == game.RolePlayer {
+			winners = append(winners, id)
+		}
+	}
+	s.endMatch(game.Result{WinnerIDs: winners, Reason: disconnectTermination}, transport.EndDisconnect)
+}
+
+// Removes clientID; the Session stops once it's empty
+func (s *Session) removeMember(clientID string) {
+	m, exists := s.members[clientID]
+	if !exists {
+		return
+	}
+	if m.graceTimer != nil {
+		m.graceTimer.Stop()
+	}
+	delete(s.members, clientID)
 	for i, id := range s.order {
-		if id == l.clientID {
+		if id == clientID {
 			s.order = append(s.order[:i], s.order[i+1:]...)
 			break
 		}
@@ -736,7 +855,7 @@ func (s *Session) handleSubmit(req *submitMsg) {
 	s.broadcastState(action.ActorID, action.ID)
 
 	if result, done := s.current.Outcome(); done {
-		s.endMatch(result)
+		s.endMatch(result, transport.EndCompleted)
 	}
 }
 
@@ -804,25 +923,18 @@ func (s *Session) saveTerminalMatch(
 	}
 }
 
-func (s *Session) endMatch(result game.MatchResult) {
-	// Preserve the existing match-end behavior.
-	s.history = append(s.history, MatchResult{
-		Turns:  s.current.Turns,
-		Result: result,
-	})
-
-	s.broadcastMatchEnded(result, s.current.Turns)
+func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndReason) {
+	s.history = append(s.history, MatchResult{Turns: s.current.Turns, Result: result, EndReason: reason})
+	s.broadcastMatchEnded(result, s.current.Turns, reason)
 
 	// Persist the completed match.
-	reason := string(result.TerminationReason())
-	if reason == "" {
-		reason = "COMPLETED"
+	termination := string(result.TerminationReason())
+	if termination == "" {
+		termination = "COMPLETED"
 	}
-
 	winners := result.GetWinnerIDs()
-	s.saveTerminalMatch(reason, winners, len(winners) == 0)
+	s.saveTerminalMatch(termination, winners, len(winners) == 0)
 
-	// Return to the waiting state.
 	s.current = nil
 	s.Metrics.Inc(admin.MatchesCompleted)
 	for _, m := range s.members {
@@ -860,7 +972,7 @@ func (s *Session) handlePublicInfo(i *publicInfoMsg) {
 func (s *Session) handleHistory(h *historyMsg) {
 	matches := make([]transport.MatchResult, len(s.history))
 	for i, r := range s.history {
-		matches[i] = s.transportResult(r.Result, r.Turns)
+		matches[i] = s.transportResult(r.Result, r.Turns, r.EndReason)
 	}
 	h.reply <- matches
 }
@@ -870,11 +982,10 @@ func (s *Session) players() []transport.SessionPlayer {
 	players := make([]transport.SessionPlayer, 0, len(s.order))
 	for _, id := range s.order {
 		if m, ok := s.members[id]; ok {
-			// TODO: track connection status on Member once disconnects keep members (reconnect grace period)
 			players = append(players, transport.SessionPlayer{
 				PlayerID:    id,
 				DisplayName: m.DisplayName,
-				Connected:   true,
+				Connected:   m.Connected,
 				Ready:       m.Ready,
 				Role:        string(m.Role),
 			})
@@ -913,9 +1024,12 @@ func (s *Session) broadcastUnsolicitedState() {
 	s.broadcastState("", 0)
 }
 
-// Sends each member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited
+// Sends each connected member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited
 func (s *Session) broadcastState(requesterID string, seq uint64) {
 	for id, m := range s.members {
+		if !m.Connected {
+			continue
+		}
 		var inReplyTo uint64
 		if id == requesterID {
 			inReplyTo = seq
@@ -925,24 +1039,25 @@ func (s *Session) broadcastState(requesterID string, seq uint64) {
 }
 
 // Convert a finished match result to wire form
-func (s *Session) transportResult(result game.MatchResult, turns int) transport.MatchResult {
-	// TODO: per-player summaries from the action log, and end reasons other than completion
+func (s *Session) transportResult(result game.MatchResult, turns int, reason transport.MatchEndReason) transport.MatchResult {
+	// TODO: per-player summaries from the action log
 	winners := result.GetWinnerIDs()
 	return transport.MatchResult{
 		SessionID:         s.ID,
 		WinnerPlayerIDs:   winners,
 		Draw:              len(winners) == 0,
-		Reason:            transport.EndCompleted,
+		Reason:            reason,
 		TerminationReason: string(result.TerminationReason()),
 		Turns:             uint32(turns),
 	}
 }
 
-func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int) {
-	// TODO: per-player summaries from the action log, and end reasons other than completion
-	payload := transport.EncodeMatchResult(s.transportResult(result, turns))
+func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int, reason transport.MatchEndReason) {
+	payload := transport.EncodeMatchResult(s.transportResult(result, turns, reason))
 	for _, m := range s.members {
-		m.Sender.Send(payload) // identical for every recipient, so the slice is shared
+		if m.Connected {
+			m.Sender.Send(payload) // identical for every recipient, so the slice is shared
+		}
 	}
 }
 

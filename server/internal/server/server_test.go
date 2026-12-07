@@ -12,9 +12,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
@@ -83,12 +85,22 @@ func testConfig() ServerConfig {
 		PingInterval:        50 * time.Millisecond,
 		OutQueueSize:        8,
 		MaxConnectionsOneIP: 8,
+		ReconnectGrace:      time.Minute, // expiry tests set their own
 	}
 }
 
 // dialTestClient connects to addr and fails the test immediately if the dial fails, so call sites don't need their own error handling.
 func dialTestClient(t *testing.T, addr string) net.Conn {
 	t.Helper()
+	if strings.HasPrefix(addr, "ws://") { // same byte stream as TCP, so every helper works
+		ws, _, err := websocket.DefaultDialer.Dial(addr, nil)
+		if err != nil {
+			t.Fatalf("failed to dial %s: %v", addr, err)
+		}
+		conn := transport.NewWebSocketNetConn(ws)
+		t.Cleanup(func() { conn.Close() })
+		return conn
+	}
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatalf("failed to dial %s: %v", addr, err)
@@ -126,10 +138,7 @@ func startTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		games := game.NewRegistry()
-		games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
-		games.Register("stub-solo", func() game.Game { return &StubGame.StubGame{MaxPlayers: 1} })
-		Serve(ctx, ln, cfg, games, nil)
+		Serve(ctx, ln, cfg, testGames(), nil)
 	}()
 	stop := func() {
 		cancel()
@@ -137,6 +146,39 @@ func startTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
 		<-done
 	}
 	return ln.Addr().String(), stop
+}
+
+func testGames() *game.Registry {
+	games := game.NewRegistry()
+	games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
+	games.Register("stub-solo", func() game.Game { return &StubGame.StubGame{MaxPlayers: 1} })
+	return games
+}
+
+// startWebSocketTestServer serves the WebSocket handler and returns its ws:// connect address
+func startWebSocketTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	srv := httptest.NewServer(NewWebSocketHandler(ctx, cfg, testGames(), nil))
+	stop := func() {
+		cancel()
+		srv.Close()
+	}
+	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/connect", stop
+}
+
+// forEachTransport runs fn as a subtest against a fresh server on each transport
+func forEachTransport(t *testing.T, cfg ServerConfig, fn func(t *testing.T, addr string)) {
+	for name, start := range map[string]func(*testing.T, ServerConfig) (string, func()){
+		"tcp":       startTestServer,
+		"websocket": startWebSocketTestServer,
+	} {
+		t.Run(name, func(t *testing.T) {
+			addr, stop := start(t, cfg)
+			defer stop()
+			fn(t, addr)
+		})
+	}
 }
 
 func TestSilentClientTimesOut(t *testing.T) {
@@ -241,13 +283,21 @@ func expectNoMessage(t *testing.T, conn net.Conn, r *bufio.Reader) {
 		proto.Unmarshal(frame, &msg)
 		t.Fatalf("expected no message, got %v", &msg)
 	}
-	if !errors.Is(err, os.ErrDeadlineExceeded) {
+	var netErr net.Error
+	if !errors.Is(err, os.ErrDeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout()) {
 		t.Fatalf("expected a read timeout, got %v", err)
 	}
 }
 
 // authenticate dials addr and completes Connect and Auth, returning the connection, its reader, and the issued player_id
 func authenticate(t *testing.T, addr, displayName string) (net.Conn, *bufio.Reader, string) {
+	t.Helper()
+	conn, r, playerID, _ := authenticateWithToken(t, addr, displayName)
+	return conn, r, playerID
+}
+
+// authenticateWithToken is authenticate, also returning the issued reconnect_token
+func authenticateWithToken(t *testing.T, addr, displayName string) (net.Conn, *bufio.Reader, string, string) {
 	t.Helper()
 	conn := dialTestClient(t, addr)
 	r := bufio.NewReader(conn)
@@ -270,7 +320,7 @@ func authenticate(t *testing.T, addr, displayName string) (net.Conn, *bufio.Read
 	if auth.GetPlayerId() == "" || auth.GetReconnectToken() == "" || auth.GetPlayerId() == auth.GetReconnectToken() {
 		t.Fatalf("expected a server-issued player_id and a separate reconnect_token, got %v", auth)
 	}
-	return conn, r, auth.GetPlayerId()
+	return conn, r, auth.GetPlayerId(), auth.GetReconnectToken()
 }
 
 // connectOnly dials addr and completes ConnectRequest but not AuthRequest
@@ -577,8 +627,10 @@ func expectState(t *testing.T, conn net.Conn, r *bufio.Reader, seq uint64, statu
 
 // Plays a whole stub match using only protocol messages: join, ready up, act, and receive the result
 func TestStubMatchOverProtocol(t *testing.T) {
-	addr, stopServer := startTestServer(t, testConfig())
-	defer stopServer()
+	forEachTransport(t, testConfig(), testStubMatchOverProtocol)
+}
+
+func testStubMatchOverProtocol(t *testing.T, addr string) {
 	alice, aliceR, aliceID := authenticate(t, addr, "Alice")
 	bob, bobR, _ := authenticate(t, addr, "Bob")
 	sessionID := createSession(t, alice, aliceR, 3)
@@ -937,7 +989,10 @@ func TestSessionOutlivesItsCreator(t *testing.T) {
 	expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS)
 
 	alice.Close()
-	time.Sleep(100 * time.Millisecond) // let the server see the disconnect and cancel Alice's connection context
+	// Bob seeing Alice disconnect means her context was cancelled
+	if alice := expectState(t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS).GetPlayers()[0]; alice.GetConnected() {
+		t.Fatalf("expected Alice to be shown disconnected, got %v", alice)
+	}
 
 	sendMessage(t, bob, actionRequest(5, sessionID, "NoOp"))
 	expectState(t, bob, bobR, 5, pb.SessionStatus_SESSION_STATUS_IN_PROGRESS)
