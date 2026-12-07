@@ -7,8 +7,8 @@ import (
 	"sync"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
-	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 )
 
 // Owns the lifetime of every active Session.

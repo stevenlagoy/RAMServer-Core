@@ -57,8 +57,8 @@ type Session struct {
 	inbox     chan sessionMsg
 	persist   persistence.Store
 	createdAt time.Time
-	stopped chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
-	onEmpty func()        // set by SessionStore before Run starts; called when the last member leaves
+	stopped   chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
+	onEmpty   func()        // set by SessionStore before Run starts; called when the last member leaves
 
 	// Owned by the Session.Run goroutine.
 	matchNumber       int

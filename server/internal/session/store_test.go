@@ -443,8 +443,8 @@ func TestShutdownPersistsActiveMatch(t *testing.T) {
 		}
 	}
 	if _, err := st.Create("after-shutdown", "stub", &StubGame.StubGame{}, true); !errors.Is(err, ErrSessionClosed) {
-    t.Fatalf("Create after shutdown = %v, want ErrSessionClosed", err)
-}
+		t.Fatalf("Create after shutdown = %v, want ErrSessionClosed", err)
+	}
 }
 
 func TestJoinWithCaseInsensitiveToken(t *testing.T) {

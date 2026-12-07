@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
-	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -94,13 +94,13 @@ func Serve(
 	sem := make(chan struct{}, config.MaxConnections)
 	var wg sync.WaitGroup
 
-  sessions := session.NewSessionStore(ctx, store)
+	sessions := session.NewSessionStore(ctx, store)
 
-  hub := config.Hub
-  if hub == nil {
-      hub = NewHub()
-  }
-  hub.attach(sessions)
+	hub := config.Hub
+	if hub == nil {
+		hub = NewHub()
+	}
+	hub.attach(sessions)
 
 	go func() {
 		<-ctx.Done()
