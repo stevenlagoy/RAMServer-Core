@@ -364,3 +364,150 @@ func DecodeAction(encoded []byte) (Action, int, error) {
 		return nil, 0, fmt.Errorf("unknown action type: %d", encoded[0])
 	}
 }
+
+func (s *State) rebindAction(
+	action Action,
+	playerMap map[*Player]*Player,
+	cardMap map[*Card]*Card,
+) (Action, error) {
+	if action == nil {
+		return nil, nil
+	}
+
+	rebindPlayer := func(p *Player) (*Player, error) {
+		if p == nil {
+			return nil, nil
+		}
+
+		cloned, ok := playerMap[p]
+		if !ok {
+			return nil, fmt.Errorf("action references a player outside the state")
+		}
+		return cloned, nil
+	}
+
+	rebindCard := func(c *Card) (*Card, error) {
+		if c == nil {
+			return nil, nil
+		}
+
+		// First try the original pointer mapping.
+		if cloned, ok := cardMap[c]; ok {
+			return cloned, nil
+		}
+
+		// DecodeAction creates independent Card pointers.
+		// Resolve those cards against the cloned deck by encoded identity.
+		encoded := c.Encode()
+
+		for i := range s.cards {
+			if s.cards[i].Encode() == encoded {
+				return &s.cards[i], nil
+			}
+		}
+
+		return nil, fmt.Errorf("card %v not found in cloned state", encoded)
+	}
+
+	switch a := action.(type) {
+	case CardRequest:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.to, err = rebindPlayer(a.to)
+		return a, err
+
+	case CardResponse:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.to, err = rebindPlayer(a.to)
+		if err != nil {
+			return nil, err
+		}
+		for i, c := range a.cards {
+			a.cards[i], err = rebindCard(c)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return a, nil
+
+	case CardResponseAndTopUp:
+		var err error
+		a.CardResponse.from, err = rebindPlayer(a.CardResponse.from)
+		if err != nil {
+			return nil, err
+		}
+		a.CardResponse.to, err = rebindPlayer(a.CardResponse.to)
+		if err != nil {
+			return nil, err
+		}
+		for i, c := range a.CardResponse.cards {
+			a.CardResponse.cards[i], err = rebindCard(c)
+			if err != nil {
+				return nil, err
+			}
+		}
+		a.TopUpFromPool.from = a.CardResponse.from
+		a.TopUpFromPool.card, err = rebindCard(a.TopUpFromPool.card)
+		return a, err
+
+	case PlaceBook:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		return a, err
+
+	case DrawFromPool:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.card, err = rebindCard(a.card)
+		return a, err
+
+	case MakeCatchFromPool:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.card, err = rebindCard(a.card)
+		return a, err
+
+	case TopUpFromPool:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.card, err = rebindCard(a.card)
+		return a, err
+
+	case EndTurn:
+		var err error
+		a.from, err = rebindPlayer(a.from)
+		if err != nil {
+			return nil, err
+		}
+		a.to, err = rebindPlayer(a.to)
+		return a, err
+
+	case DealCards:
+		var err error
+		a.dealer, err = rebindPlayer(a.dealer)
+		if err != nil {
+			return nil, err
+		}
+		a.first, err = rebindPlayer(a.first)
+		return a, err
+
+	default:
+		return nil, fmt.Errorf("unsupported action type %T", action)
+	}
+}

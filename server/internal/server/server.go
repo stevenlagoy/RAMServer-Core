@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
@@ -29,6 +31,8 @@ type ServerConfig struct {
 	PingInterval        time.Duration // Interval between keep-alive pings sent to a connection
 	OutQueueSize        int           // Number of messages which can be in flight to a client at once: exceeding this will cause the client to be dropped
 	MaxConnectionsOneIP int32         // Maximum connections allowed from the same IP address
+	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat
+	Hub                 *Hub          // Optional control service for administration
 }
 
 // Get the default configuration for a medium-size server
@@ -42,6 +46,7 @@ func DefaultConfig() ServerConfig {
 		PingInterval:        10 * time.Second, // Keep under ReadTimeout
 		OutQueueSize:        32,               // Messages queued per client before it's dropped as too slow
 		MaxConnectionsOneIP: 4,
+		ReconnectGrace:      15 * time.Second,
 	}
 }
 
@@ -77,14 +82,28 @@ func (l *ipLimiter) allow(addr net.Addr, max int32) (release func(), ok bool) {
 }
 
 // Start the server and accept incoming connections to the given listener
-func Serve(ctx context.Context, listener net.Listener, config ServerConfig, games *game.Registry) error {
+
+func Serve(
+	ctx context.Context,
+	listener net.Listener,
+	config ServerConfig,
+	games *game.Registry,
+	store persistence.Store,
+) error {
 	ipCounts := newIPLimiter()
 
 	// Semaphore to limit connections
 	sem := make(chan struct{}, config.MaxConnections)
 	var wg sync.WaitGroup
 
-	sessions := session.NewSessionStore(ctx)
+	sessions := session.NewSessionStore(ctx, store)
+	players := newIdentities()
+
+	hub := config.Hub
+	if hub == nil {
+		hub = NewHub()
+	}
+	hub.attach(sessions)
 
 	go func() {
 		<-ctx.Done()
@@ -105,6 +124,9 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 			case <-ctx.Done():
 				log.Println("Waiting for connections to close...")
 				waitTimeout(&wg, config.CloseTimeout)
+				// Session shutdown saves unfinished matches. Wait before the caller
+				// closes SQLite or its disk-backed recovery store.
+				sessions.Shutdown()
 				log.Println("Server stopped")
 				return nil
 			default:
@@ -125,6 +147,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 
 		release, ok := ipCounts.allow(conn.RemoteAddr(), config.MaxConnectionsOneIP)
 		if !ok {
+			hub.Metrics.Inc(admin.ConnectionsRejectedPerIP)
 			conn.Close()
 			continue
 		}
@@ -133,6 +156,7 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 		select {
 		case sem <- struct{}{}:
 		default:
+			hub.Metrics.Inc(admin.ConnectionsRejectedFull)
 			conn.SetWriteDeadline(time.Now().Add(time.Second))
 			transport.WriteFrame(conn, transport.EncodeError(0, errors.New("server full")))
 			conn.Close()
@@ -146,7 +170,9 @@ func Serve(ctx context.Context, listener net.Listener, config ServerConfig, game
 			defer wg.Done()
 			defer func() { <-sem }() // Release slot when done
 			defer release()
-			NewClient(conn, config, games, sessions).Run(ctx)
+			client := NewClient(conn, config, games, sessions, players)
+			defer hub.add(client)()
+			client.Run(ctx)
 		}(ctx, conn)
 	}
 }

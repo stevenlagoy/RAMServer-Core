@@ -4,13 +4,130 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 )
+
+// returnsWithin fails unless call returns within a second, then fails with any error it returns
+func returnsWithin(t *testing.T, call func() error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- call() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the call blocked instead of returning")
+	}
+}
+
+// Every call returns once a Session has stopped
+func TestCallsOnStoppedSessionReturn(t *testing.T) {
+	st := NewSessionStore(t.Context())
+	s, err := st.Create("sess-1", "stub", &StubGame.StubGame{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newFakeSender()
+	if err := s.Join(t.Context(), "a", "Alice", 1, a); err != nil {
+		t.Fatal(err)
+	}
+	a.next(t)
+	s.Leave(t.Context(), "a")
+	waitStopped(t, s)
+
+	ctx := context.Background() // never cancelled, so only s.stopped can unblock a call
+	calls := []struct {
+		name string
+		call func() error
+	}{
+		{"Join", func() error {
+			if err := s.Join(ctx, "b", "Bob", 2, newFakeSender()); !errors.Is(err, ErrSessionClosed) {
+				return fmt.Errorf("err = %v, want ErrSessionClosed", err)
+			}
+			return nil
+		}},
+		{"Leave", func() error { s.Leave(ctx, "a"); return nil }},
+		{"SetReady", func() error { s.SetReady(ctx, "a", true, 3); return nil }},
+		{"Submit", func() error { s.Submit(ctx, game.Action{ID: 4, ActorID: "a"}, s.ID, 0, a); return nil }},
+		{"LegalMoves", func() error {
+			if moves := s.LegalMoves(ctx, "a"); len(moves) != 0 {
+				return fmt.Errorf("legal moves = %v, want none", moves)
+			}
+			return nil
+		}},
+		{"Info", func() error {
+			if _, ok := s.PublicInfo(ctx); ok {
+				return errors.New("ok = true, want false for a stopped session")
+			}
+			return nil
+		}},
+		{"History", func() error {
+			if matches := s.History(ctx); len(matches) != 0 {
+				return fmt.Errorf("history = %v, want none", matches)
+			}
+			return nil
+		}},
+	}
+	for _, c := range calls {
+		t.Run(c.name, func(t *testing.T) { returnsWithin(t, c.call) })
+	}
+}
+
+// panickingRolesGame panics while a member joins
+type panickingRolesGame struct{ StubGame.StubGame }
+
+func (g *panickingRolesGame) Roles() []game.RoleSpec { panic("roles failed") }
+
+// panickingActionsGame panics while listing legal actions
+type panickingActionsGame struct{ StubGame.StubGame }
+
+func (g *panickingActionsGame) LegalActions(game.GameState, string) []game.ActionSpec {
+	panic("legal actions failed")
+}
+
+// A request whose handler panics gets an answer instead of waiting forever on a Session that is still running
+func TestPanickingRequestStillAnswers(t *testing.T) {
+	ctx := context.Background() // never cancelled, so only a closed reply channel can unblock a call
+
+	s, _ := startSession(t, &panickingRolesGame{})
+	returnsWithin(t, func() error {
+		if err := s.Join(ctx, "a", "Alice", 1, newFakeSender()); !errors.Is(err, ErrRequestFailed) {
+			return fmt.Errorf("join: err = %v, want ErrRequestFailed", err)
+		}
+		return nil
+	})
+
+	s, sctx := startSession(t, &panickingActionsGame{})
+	a := newFakeSender()
+	if err := s.Join(sctx, "a", "Alice", 1, a); err != nil {
+		t.Fatal(err)
+	}
+	a.next(t)
+	s.SetReady(sctx, "a", true, 2) // the stub starts with one ready player
+	a.next(t)
+	returnsWithin(t, func() error {
+		if moves := s.LegalMoves(ctx, "a"); len(moves) != 0 {
+			return fmt.Errorf("legal moves = %v, want none", moves)
+		}
+		return nil
+	})
+	returnsWithin(t, func() error { // and the Session keeps working afterwards
+		if _, ok := s.PublicInfo(ctx); !ok {
+			return errors.New("info failed after a panicking request")
+		}
+		return nil
+	})
+}
 
 // waitStopped fails unless s's Run goroutine exits within a second
 func waitStopped(t *testing.T, s *Session) {
@@ -208,6 +325,128 @@ func TestSessionStoreConcurrency(t *testing.T) {
 	wg.Wait()
 }
 
+// When the last player leaves during a match, Run exits because the session
+// becomes empty, not because its context is canceled. The match must still
+// be recorded as aborted.
+func TestLastLeaveDuringActiveMatchPersistsAborted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "matches.sqlite")
+	db, err := persistence.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	st := NewSessionStore(ctx, db)
+	defer func() {
+		cancel()
+		st.Shutdown()
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	s, err := st.Create("leave-session", "stub", &continuingGame{StubGame.StubGame{EndAfter: 10}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, bob := newFakeSender(), newFakeSender()
+	if err := s.Join(ctx, "alice", "Alice", 1, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Join(ctx, "bob", "Bob", 2, bob); err != nil {
+		t.Fatal(err)
+	}
+	s.SetReady(ctx, "alice", true, 3)
+	s.SetReady(ctx, "bob", true, 4)
+	if moves := s.LegalMoves(ctx, "alice"); len(moves) == 0 {
+		t.Fatal("match did not start")
+	}
+	s.Submit(ctx, game.Action{ID: 5, ActorID: "alice", Payload: []byte("NoOp")}, s.ID, 0, alice)
+	s.LegalMoves(ctx, "bob") // ensure the submitted action was processed
+
+	s.Leave(ctx, "bob")
+	s.Leave(ctx, "alice")
+	waitStopped(t, s)
+
+	if _, ok := st.Get("leave-session"); ok {
+		t.Fatal("empty session remained in the store")
+	}
+	saved, err := db.GetMatch(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("load abandoned match: %v", err)
+	}
+	if saved.TerminationReason != "ABORTED" || saved.IsDraw {
+		t.Fatalf("termination = %q, draw = %t; want ABORTED, false", saved.TerminationReason, saved.IsDraw)
+	}
+	if len(saved.Participants) != 2 || len(saved.Actions) != 1 ||
+		saved.Actions[0].ClientID != "alice" || saved.Actions[0].Outcome != persistence.ActionAccepted {
+		t.Fatalf("aborted match missing participants or accepted action: %+v", saved)
+	}
+}
+
+// Canceling the server stops sessions only after their active matches have been persisted.
+func TestShutdownPersistsActiveMatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "matches.sqlite")
+	db, err := persistence.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	st := NewSessionStore(ctx, db)
+	defer func() {
+		cancel()
+		st.Shutdown()
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+
+	s, err := st.Create("shutdown-session", "stub", &StubGame.StubGame{EndAfter: 10}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alice, bob := newFakeSender(), newFakeSender()
+	if err := s.Join(ctx, "alice", "Alice", 1, alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Join(ctx, "bob", "Bob", 2, bob); err != nil {
+		t.Fatal(err)
+	}
+	s.SetReady(ctx, "alice", true, 3)
+	s.SetReady(ctx, "bob", true, 4)
+	if moves := s.LegalMoves(ctx, "alice"); len(moves) == 0 {
+		t.Fatal("match did not start")
+	}
+	s.Submit(ctx, game.Action{ID: 5, ActorID: "alice", Payload: []byte("NoOp")}, s.ID, 0, alice)
+	// A synchronous request provides a barrier after the queued action.
+	s.LegalMoves(ctx, "bob")
+
+	cancel()
+	st.Shutdown() // must wait for the SQLite save to finish
+
+	saved, err := db.GetMatch(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("load interrupted match: %v", err)
+	}
+	if saved.TerminationReason != "ABORTED" || saved.IsDraw {
+		t.Fatalf("termination = %q, draw = %t; want ABORTED, false", saved.TerminationReason, saved.IsDraw)
+	}
+	if len(saved.Actions) != 1 || saved.Actions[0].ClientID != "alice" || saved.Actions[0].Outcome != persistence.ActionAccepted {
+		t.Fatalf("unexpected saved actions: %+v", saved.Actions)
+	}
+	if len(saved.Participants) != 2 {
+		t.Fatalf("saved %d participants, want 2", len(saved.Participants))
+	}
+	for _, participant := range saved.Participants {
+		if participant.IsWinner {
+			t.Errorf("aborted match incorrectly assigned winner %q", participant.ClientID)
+		}
+	}
+	if _, err := st.Create("after-shutdown", "stub", &StubGame.StubGame{}, true); !errors.Is(err, ErrSessionClosed) {
+		t.Fatalf("Create after shutdown = %v, want ErrSessionClosed", err)
+	}
+}
+
 func TestJoinWithCaseInsensitiveToken(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -374,3 +613,8 @@ func TestOldJoinTokenBecomesInvalidAfterRegeneration(t *testing.T) {
 		t.Fatal("new join token resolved to the wrong session")
 	}
 }
+
+// continuingGame keeps its match running when a member leaves
+type continuingGame struct{ StubGame.StubGame }
+
+func (g *continuingGame) OnMemberLeave(state game.GameState, _ string) game.GameState { return state }

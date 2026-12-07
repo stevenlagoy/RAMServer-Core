@@ -131,8 +131,7 @@ type ClientMessage struct {
 	ReconnectToken string
 
 	// KindJoinSession (GameID, SessionID, CreateNew, PrivateSession); KindListSessions (GameID, an optional filter);
-	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory and
-	// KindGenerateJoinToken (SessionID)
+	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory, KindGenerateJoinToken (SessionID)
 	GameID         string
 	SessionID      string
 	CreateNew      bool

@@ -2,7 +2,7 @@
 
 Protocol Version: 1.4
 
-Schema file: [`proto/ramserver/v1/ramserver.proto`](../proto/ramserver/v1/ramserver.proto) (package `ramserver.v1`, `proto3` syntax)
+The protocol defines every message exchanged between game clients and the RAMServer core, over TCP ([framing](framing.md)) or WebSocket ([WebSocket transport](websocket.md)). It lets clients written in any language connect, authenticate, join a game session, submit moves, and receive state updates and match results. Game-specific moves and state are carried as opaque bytes, so the core stays game-agnostic and only each game's ruleset interprets them.
 
 This document explains every message, field, and enum in the schema, and the order in which messages are exchanged. For how bytes are delimited on the TCP stream, see [Message Framing](framing.md).
 
@@ -185,7 +185,7 @@ The core and the game split responsibility:
 
 - `session_id` - the session the player left.
 
-**Disconnects.** If a member's connection drops without a `LeaveGameRequest`, the player stays a member and the server broadcasts a `StateUpdate` with that player's `connected` set to `false`. The player has a server-configured grace period to resume (see Section 2). If they do not resume in time, they are removed as if they had left; if this ends an in-progress match, its `MatchResult` has `reason` `MATCH_END_REASON_DISCONNECT`. While a player is disconnected, the game decides whether play pauses or continues around them.
+**Disconnects.** If a member's connection drops without a `LeaveSessionRequest`, the player stays a member and the server broadcasts a `StateUpdate` with that player's `connected` set to `false`. Their seat stays taken: the session is not offered to other players by matchmaking or `ListSessionsResponse` as having room for them. The player has a server-configured grace period, 15 seconds by default, to resume (see **Resuming player** above). If they do not resume in time, they are removed as if they had left; if this ends an in-progress match, its `MatchResult` has `reason` `MATCH_END_REASON_DISCONNECT` and `termination_reason` `DISCONNECT`. While a player is disconnected, the game decides whether play pauses or continues around them. Reconnect tokens are kept only while the server runs, so they stop working after a restart.
 
 **`ActionRequest`**
 
@@ -316,7 +316,7 @@ Usable in any phase. When it answers a specific request, the envelope's `in_repl
 **`MatchResult`**
 
 - `session_id` - the session whose match ended. The session moves to `SESSION_STATUS_CLOSED`.
-- `winner_player_ids` - empty if `draw` is `true`; can hold more than one id if a game supports tied or shared outcomes. When a match ends by forfeit or disconnect, the game decides who, if anyone, wins.
+- `winner_player_ids` - empty if `draw` is `true`; can hold more than one id if a game supports tied or shared outcomes. When a match ends because a player did not resume in time, every other player still in the session wins; games cannot yet choose otherwise.
 - `draw` - `true` if the match ended without a winner.
 - `summaries` - one `PlayerActionSummary` per player, pulled from the persisted action log. This is useful for the demo and testing requirement to show that illegal actions were rejected.
 - `reason` - why the match ended; see `MatchEndReason` below.

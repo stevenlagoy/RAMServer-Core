@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/match"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
@@ -30,17 +32,30 @@ type Member struct {
 	Sender      Sender
 	Role        game.Role
 	Ready       bool
+	Connected   bool  // false while their seat is held for a reconnect
+	Accepted    int64 // actions the game applied for this member
+	Rejected    int64 // actions refused for this member
+
+	graceGen   uint64      // bumped on each disconnect so stale expiries are ignored
+	graceTimer *time.Timer // removes the member when the grace period ends
 }
 
 // One completed round for Session history and leaderboards
 type MatchResult struct {
 	Turns       int
 	Result      game.MatchResult
+	EndReason   transport.MatchEndReason
 	Seed        int64
 	RosterOrder []string
 	Roles       map[string]game.Role
 	Actions     []game.Action
 }
+
+// Reasons for a match ended by a player leaving or not reconnecting in time
+const (
+	forfeitTermination    game.TerminationReason = "FORFEIT"
+	disconnectTermination game.TerminationReason = "DISCONNECT"
+)
 
 // Sole actor for everything that happens within: Run goroutine owns members,
 // history, and current Match. Other methods communicate over a channel.
@@ -50,9 +65,21 @@ type Session struct {
 	Game     game.Game
 	Public   bool
 
-	inbox   chan sessionMsg
-	stopped chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
-	onEmpty func()        // set by SessionStore before Run starts; called when the last member leaves
+	// Optional administration counters
+	Metrics *admin.Metrics
+	closed  atomic.Bool // set by Close
+
+	inbox     chan sessionMsg
+	persist   persistence.Store
+	createdAt time.Time
+	stopped   chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
+	onEmpty   func()        // set by SessionStore before Run starts; called when the last member leaves
+
+	// Owned by the Session.Run goroutine.
+	matchNumber       int
+	matchStartedAt    time.Time
+	matchParticipants []persistence.ParticipantRecord
+	matchActions      []persistence.ActionRecord
 
 	// Below owned exclusively by Run goroutine
 
@@ -63,7 +90,9 @@ type Session struct {
 	stateVersion uint64
 	emptied      bool // the last member left, so Run returns instead of handling more messages
 
-	joinToken atomic.Pointer[string]
+	created    time.Time
+	lastActive time.Time
+	joinToken  atomic.Pointer[string]
 }
 
 func (s *Session) setJoinToken(token string) {
@@ -79,8 +108,13 @@ func (s *Session) joinTokenValue() string {
 }
 
 // Creates an empty Session; its creator joins through Join like any other member
-func NewSession(id, gameName string, g game.Game, public bool) *Session {
-	return &Session{
+func NewSession(
+	id, gameName string,
+	g game.Game,
+	public bool,
+	persist persistence.Store,
+) *Session {
+	s := &Session{
 		ID:           id,
 		GameName:     gameName,
 		Game:         g,
@@ -88,8 +122,13 @@ func NewSession(id, gameName string, g game.Game, public bool) *Session {
 		inbox:        make(chan sessionMsg),
 		stopped:      make(chan struct{}),
 		members:      make(map[string]*Member),
+		persist:      persist,
+		createdAt:    time.Now().UTC(),
 		stateVersion: 1,
 	}
+	s.created = time.Now()
+	s.lastActive = s.created
+	return s
 }
 
 // Returns current lobby owner
@@ -107,9 +146,31 @@ type sessionMsg struct {
 	setReady          *setReadyMsg
 	submit            *submitMsg
 	legalMoves        *legalMovesMsg
+	publicInfo        *publicInfoMsg
 	info              *infoMsg
 	history           *historyMsg
+	disconnect        *disconnectMsg
+	resume            *resumeMsg
+	expire            *expireMsg
+	closeReq          *closeMsg
 	generateJoinToken *generateJoinTokenMsg
+}
+
+type disconnectMsg struct {
+	clientID string
+	sender   Sender // the connection that closed
+	grace    time.Duration
+}
+type resumeMsg struct {
+	clientID       string
+	reconnectToken string
+	seq            uint64 // AuthRequest sequence to reply to
+	sender         Sender
+	reply          chan error
+}
+type expireMsg struct {
+	clientID string
+	gen      uint64 // graceGen when the timer started
 }
 
 type submitMsg struct {
@@ -125,7 +186,7 @@ type joinMsg struct {
 	sender      Sender
 	reply       chan error
 }
-type infoMsg struct {
+type publicInfoMsg struct {
 	reply chan transport.SessionInfo
 }
 type historyMsg struct {
@@ -157,6 +218,10 @@ var (
 		transport.CodeSessionNotJoinable,
 		errors.New("match already in progress"),
 	)
+	// Returned by Join when the Session has stopped, such as after its last member left
+	ErrSessionClosed = transport.WrapError(transport.CodeSessionNotJoinable, errors.New("session has closed"))
+	// Returned by Join when the Session failed while handling the request
+	ErrRequestFailed = transport.WrapError(transport.CodeInternal, errors.New("the session failed to handle the request"))
 
 	ErrNotInSession = errors.New(
 		"player is not in the requested session",
@@ -181,16 +246,17 @@ func (s *Session) send(ctx context.Context, msg sessionMsg) bool {
 	return false
 }
 
-// Waits for Run's reply to a request it accepted. Returns false if ctx is cancelled or the Session stops first
+// Waits for Run's reply to a request it accepted. Returns false if ctx is cancelled, the Session stops,
+// or handling the request panicked (Run closes the reply channel without replying)
 func await[T any](ctx context.Context, s *Session, reply chan T) (T, bool) {
 	select {
-	case v := <-reply:
-		return v, true
+	case v, ok := <-reply:
+		return v, ok
 	case <-ctx.Done():
 	case <-s.stopped:
 		select {
-		case v := <-reply: // Run may have replied just before stopping
-			return v, true
+		case v, ok := <-reply: // Run may have replied just before stopping
+			return v, ok
 		default:
 		}
 	}
@@ -198,12 +264,59 @@ func await[T any](ctx context.Context, s *Session, reply chan T) (T, bool) {
 	return zero, false
 }
 
-// The error for a request that got no reply: ctx's error if it was cancelled, otherwise ErrSessionClosed
+// The error for a request that got no reply: ctx's error if it was cancelled, ErrSessionClosed if the
+// Session has stopped, otherwise ErrRequestFailed because handling the request panicked
 func (s *Session) noReplyErr(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	select {
+	case <-s.stopped:
+		return ErrSessionClosed
+	default:
+		return ErrRequestFailed
+	}
+}
+
+// Closes the reply channel of a request which expects one, so its caller stops waiting
+func (m sessionMsg) closeReply() {
+	switch {
+	case m.join != nil:
+		close(m.join.reply)
+	case m.legalMoves != nil:
+		close(m.legalMoves.reply)
+	case m.publicInfo != nil:
+		close(m.publicInfo.reply)
+	case m.info != nil:
+		close(m.info.reply)
+	case m.history != nil:
+		close(m.history.reply)
+	case m.resume != nil:
+		close(m.resume.reply)
+	case m.generateJoinToken != nil:
+		close(m.generateJoinToken.reply)
+	}
 	return ErrSessionClosed
+}
+
+// Adds clientID to the lobby, blocking until Run processes the request, ctx is cancelled, or the Session stops.
+// displayName is shown to other members in StateUpdate rosters; it is never used as identity.
+// seq is the JoinSessionRequest's sequence; the joiner's copy of the resulting StateUpdate replies to it.
+func (s *Session) Join(ctx context.Context, clientID, displayName string, seq uint64, sender Sender) error {
+	reply := make(chan error, 1)
+	if !s.send(ctx, sessionMsg{join: &joinMsg{clientID: clientID, displayName: displayName, seq: seq, sender: sender, reply: reply}}) {
+		return s.noReplyErr(ctx)
+	}
+	err, ok := await(ctx, s, reply)
+	if !ok {
+		return s.noReplyErr(ctx)
+	}
+	return err
+}
+
+// Removes clientID from the lobby. When the last member leaves, the Session removes itself from its store and stops
+func (s *Session) Leave(ctx context.Context, clientID string) {
+	s.send(ctx, sessionMsg{leave: &leaveMsg{clientID: clientID}})
 }
 
 // Adds clientID to the lobby, blocking until Run processes the request, ctx is cancelled, or the Session stops.
@@ -240,16 +353,12 @@ func (s *Session) Submit(
 	expectedStateVer uint64,
 	sender Sender,
 ) {
-	request := &submitMsg{
+	s.send(ctx, sessionMsg{submit: &submitMsg{
 		action:           action,
 		sessionID:        sessionID,
 		expectedStateVer: expectedStateVer,
 		sender:           sender,
-	}
-	select {
-	case s.inbox <- sessionMsg{submit: request}:
-	case <-ctx.Done():
-	}
+	}})
 }
 
 // Returns the actions clientID may currently take. Empty before the match starts.
@@ -263,9 +372,9 @@ func (s *Session) LegalMoves(ctx context.Context, clientID string) []game.Action
 }
 
 // Returns a snapshot of the session for listings. ok is false if ctx was cancelled or the Session has stopped
-func (s *Session) Info(ctx context.Context) (info transport.SessionInfo, ok bool) {
+func (s *Session) PublicInfo(ctx context.Context) (info transport.SessionInfo, ok bool) {
 	reply := make(chan transport.SessionInfo, 1)
-	if !s.send(ctx, sessionMsg{info: &infoMsg{reply: reply}}) {
+	if !s.send(ctx, sessionMsg{publicInfo: &publicInfoMsg{reply: reply}}) {
 		return transport.SessionInfo{}, false
 	}
 	return await(ctx, s, reply)
@@ -283,17 +392,31 @@ func (s *Session) History(ctx context.Context) []transport.MatchResult {
 
 func (s *Session) GenerateJoinToken(ctx context.Context, clientID string, seq uint64) error {
 	reply := make(chan error, 1)
-
-	if !s.send(ctx, sessionMsg{
-		generateJoinToken: &generateJoinTokenMsg{
-			clientID: clientID,
-			seq:      seq,
-			reply:    reply,
-		},
-	}) {
+	if !s.send(ctx, sessionMsg{generateJoinToken: &generateJoinTokenMsg{
+		clientID: clientID,
+		seq:      seq,
+		reply:    reply,
+	}}) {
 		return s.noReplyErr(ctx)
 	}
+	err, ok := await(ctx, s, reply)
+	if !ok {
+		return s.noReplyErr(ctx)
+	}
+	return err
+}
 
+// Holds clientID's seat for grace, then removes them if they haven't resumed
+func (s *Session) Disconnect(ctx context.Context, clientID string, sender Sender, grace time.Duration) {
+	s.send(ctx, sessionMsg{disconnect: &disconnectMsg{clientID: clientID, sender: sender, grace: grace}})
+}
+
+// Moves clientID's seat to sender and sends it the AuthResponse, then the current state
+func (s *Session) Resume(ctx context.Context, clientID, reconnectToken string, seq uint64, sender Sender) error {
+	reply := make(chan error, 1)
+	if !s.send(ctx, sessionMsg{resume: &resumeMsg{clientID: clientID, reconnectToken: reconnectToken, seq: seq, sender: sender, reply: reply}}) {
+		return s.noReplyErr(ctx)
+	}
 	err, ok := await(ctx, s, reply)
 	if !ok {
 		return s.noReplyErr(ctx)
@@ -307,7 +430,7 @@ func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 		return
 	}
 
-	if s.owner() != req.clientID {
+	if s.Owner() != req.clientID {
 		req.reply <- transport.NewError(
 			transport.CodeIllegalAction,
 			"only the session owner may generate a join token",
@@ -320,11 +443,9 @@ func (s *Session) handleGenerateJoinToken(req *generateJoinTokenMsg) {
 		req.reply <- err
 		return
 	}
-
 	s.setJoinToken(token)
 	s.stateVersion++
 	s.broadcastState(req.clientID, req.seq)
-
 	req.reply <- nil
 }
 
@@ -333,10 +454,8 @@ func generateJoinToken(sessionID string) (string, error) {
 	if _, err := rand.Read(cryptoBuf); err != nil {
 		return "", err
 	}
-
 	timeBuf := make([]byte, 8)
 	binary.BigEndian.PutUint64(timeBuf, uint64(time.Now().UnixNano()))
-
 	hasher := sha256.New()
 	hasher.Write([]byte(sessionID))
 	hasher.Write(timeBuf)
@@ -362,7 +481,7 @@ func generateJoinToken(sessionID string) (string, error) {
 }
 
 // Session's actor loop. Owns exclusively every mutable field on Session. Returns when ctx is
-// cancelled or the last member leaves; either way, later calls into the Session stop waiting.
+// cancelled or the last member leaves; either way, later calls into the Session stop waiting
 func (s *Session) Run(ctx context.Context) {
 	defer close(s.stopped)
 	for {
@@ -373,6 +492,12 @@ func (s *Session) Run(ctx context.Context) {
 				return // handle nothing else, so no one joins a Session that has been removed
 			}
 		case <-ctx.Done():
+			// The ruleset did not produce a terminal result before shutdown.
+			// Preserve the unfinished match without declaring a winner or draw.
+			if s.current != nil {
+				s.saveTerminalMatch("ABORTED", nil, false)
+				s.current = nil
+			}
 			return
 		}
 	}
@@ -382,8 +507,12 @@ func (s *Session) handle(msg sessionMsg) {
 	defer func() {
 		if r := recover(); r != nil {
 			log.Printf("session %s: panic handling message: %v\n%s", s.ID, r, debug.Stack())
+			msg.closeReply()
 		}
 	}()
+	if msg.publicInfo == nil && msg.info == nil { // session inspection is not player activity
+		s.lastActive = time.Now()
+	}
 	switch {
 	case msg.join != nil:
 		s.handleJoin(msg.join)
@@ -395,30 +524,48 @@ func (s *Session) handle(msg sessionMsg) {
 		s.handleSubmit(msg.submit)
 	case msg.legalMoves != nil:
 		s.handleLegalMoves(msg.legalMoves)
+	case msg.publicInfo != nil:
+		s.handlePublicInfo(msg.publicInfo)
 	case msg.info != nil:
 		s.handleInfo(msg.info)
 	case msg.history != nil:
 		s.handleHistory(msg.history)
+	case msg.closeReq != nil:
+		s.handleClose(msg.closeReq)
 	case msg.generateJoinToken != nil:
 		s.handleGenerateJoinToken(msg.generateJoinToken)
+	case msg.disconnect != nil:
+		s.handleDisconnect(msg.disconnect)
+	case msg.resume != nil:
+		s.handleResume(msg.resume)
+	case msg.expire != nil:
+		s.handleExpire(msg.expire)
 	}
 }
 
 func (s *Session) handleJoin(j *joinMsg) {
+	if s.closed.Load() {
+		s.Metrics.Inc(admin.JoinsRejected)
+		j.reply <- ErrClosed
+		return
+	}
 	if s.current != nil {
 		// TODO: game-defined late-join policy (ie allow only spectators)
+		s.Metrics.Inc(admin.JoinsRejected)
 		j.reply <- ErrAlreadyStarted
 		return
 	}
 	role := s.assignRole()
 	if role == "" {
+		s.Metrics.Inc(admin.JoinsRejected)
 		j.reply <- ErrLobbyFull
 		return
 	}
 	if _, exists := s.members[j.clientID]; !exists {
 		s.order = append(s.order, j.clientID) // only after the join is accepted, so a rejected joiner never gets a turn
 	}
-	s.members[j.clientID] = &Member{ClientID: j.clientID, DisplayName: j.displayName, Sender: j.sender, Role: role}
+	s.members[j.clientID] = &Member{ClientID: j.clientID, DisplayName: j.displayName, Sender: j.sender, Role: role, Connected: true}
+	s.Metrics.Inc(admin.JoinsSucceeded)
 	s.stateVersion++
 	j.reply <- nil
 	s.broadcastState(j.clientID, j.seq)
@@ -426,9 +573,8 @@ func (s *Session) handleJoin(j *joinMsg) {
 
 // Picks the first role the game declares that still has room. Returns "" if every role is at capacity.
 func (s *Session) assignRole() game.Role {
-	counts := make(map[game.Role]int)
-	for _, m := range s.members {
-		counts[m.Role]++
+	if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok && len(s.members) == 0 && s.hasRoom(assigner.OwnerRole()) {
+		return assigner.OwnerRole()
 	}
 	if len(s.members) == 0 {
 		if assigner, ok := s.Game.(game.OwnerRoleAssigner); ok {
@@ -441,39 +587,177 @@ func (s *Session) assignRole() game.Role {
 		}
 	}
 	for _, spec := range s.Game.Roles() {
-		if spec.Max == 0 || counts[spec.Name] < spec.Max {
+		if s.hasRoom(spec.Name) {
 			return spec.Name
 		}
 	}
 	return ""
 }
 
+// Reports whether the game declares role and another member can take it
+func (s *Session) hasRoom(role game.Role) bool {
+	count := 0
+	for _, m := range s.members {
+		if m.Role == role {
+			count++
+		}
+	}
+	for _, spec := range s.Game.Roles() {
+		if spec.Name == role {
+			return spec.Max == 0 || count < spec.Max
+		}
+	}
+	return false
+}
+
+// Gives the current owner the game's owner role, if it has one and it's free
+func (s *Session) promoteOwner() {
+	assigner, ok := s.Game.(game.OwnerRoleAssigner)
+	owner, exists := s.members[s.Owner()]
+	if ok && exists && s.hasRoom(assigner.OwnerRole()) {
+		owner.Role = assigner.OwnerRole()
+	}
+}
+
 func (s *Session) handleLeave(l *leaveMsg) {
-	if _, exists := s.members[l.clientID]; !exists {
+	s.removeMember(l.clientID, false)
+}
+
+func (s *Session) handleDisconnect(d *disconnectMsg) {
+	m, ok := s.members[d.clientID]
+	if !ok || m.Sender != d.sender {
+		return // already left, or resumed on a newer connection
+	}
+	m.Connected = false
+	m.graceGen++
+	gen := m.graceGen
+	m.graceTimer = time.AfterFunc(d.grace, func() {
+		s.send(context.Background(), sessionMsg{expire: &expireMsg{clientID: d.clientID, gen: gen}})
+	})
+	s.stateVersion++
+	s.broadcastUnsolicitedState()
+}
+
+func (s *Session) handleResume(r *resumeMsg) {
+	m, ok := s.members[r.clientID]
+	if !ok {
+		r.reply <- ErrNotInSession
 		return
 	}
-	delete(s.members, l.clientID)
+	if m.graceTimer != nil {
+		m.graceTimer.Stop()
+		m.graceTimer = nil
+	}
+	m.Sender = r.sender
+	m.Connected = true
+	s.stateVersion++
+	r.reply <- nil
+	// Sent here so the AuthResponse arrives before any StateUpdate
+	r.sender.Send(transport.EncodeAuthResponse(r.seq, r.clientID, r.reconnectToken, s.ID))
+	s.broadcastUnsolicitedState()
+}
+
+func (s *Session) handleExpire(e *expireMsg) {
+	m, ok := s.members[e.clientID]
+	if !ok || m.Connected || m.graceGen != e.gen {
+		return // stale: left, resumed, or disconnected again
+	}
+	s.removeMember(e.clientID, true)
+}
+
+// Ends the match with every other player as the winner
+// Ends the match after a member left, with every remaining non-spectator as the winner
+func (s *Session) endMatchAfterLeave(termination game.TerminationReason, reason transport.MatchEndReason) {
+	var winners []string
+	for _, id := range s.current.RosterOrder {
+		if m, ok := s.members[id]; ok && m.Role != game.RoleSpectator {
+			winners = append(winners, id)
+		}
+	}
+	s.endMatch(game.Result{WinnerIDs: winners, Reason: termination}, reason)
+}
+
+// Removes clientID; the Session stops once it's empty
+func (s *Session) removeMember(clientID string, disconnected bool) {
+	m, exists := s.members[clientID]
+	if !exists {
+		return
+	}
+
+	if m.graceTimer != nil {
+		m.graceTimer.Stop()
+	}
+
+	role := m.Role
+	delete(s.members, clientID)
+
 	for i, id := range s.order {
-		if id == l.clientID {
+		if id == clientID {
 			s.order = append(s.order[:i], s.order[i+1:]...)
 			break
 		}
 	}
+
 	s.stateVersion++
+
 	if len(s.members) == 0 {
+		// An empty session will exit Run without taking its ctx.Done path.
+		// Preserve a match abandoned by its last participant before exiting.
+		if s.current != nil {
+			s.saveTerminalMatch("ABORTED", nil, false)
+			s.current = nil
+		}
 		s.emptied = true
 		if s.onEmpty != nil {
-			s.onEmpty() // the store removes this Session and cancels its context
+			s.onEmpty()
 		}
 		return
 	}
+
+	if s.current == nil {
+		s.promoteOwner()
+	}
+
+	if s.current != nil {
+		if h, ok := s.Game.(game.LeaveHandler); ok {
+			// Let the game decide how the departure affects its state.
+			s.current.State = h.OnMemberLeave(s.current.State, clientID)
+
+			if result, done := s.current.Outcome(); done {
+				reason := transport.EndForfeit
+				if disconnected {
+					reason = transport.EndDisconnect
+				}
+
+				// endMatch broadcasts the MatchResult and waiting state.
+				s.endMatch(result, reason)
+				return
+			}
+		} else if role != game.RoleSpectator {
+			// Without a LeaveHandler, the server conservatively ends
+			// the match because it cannot infer the role's significance.
+			// Spectators never affect play, so their leaving is ignored.
+			if disconnected {
+				s.endMatchAfterLeave(disconnectTermination, transport.EndDisconnect)
+			} else {
+				s.endMatchAfterLeave(forfeitTermination, transport.EndForfeit)
+			}
+			return
+		}
+	}
+
 	if s.current == nil && s.readyToStart() {
-		if err := s.startMatch("", 0); err != nil { // the leaver was the last member not ready
-			slog.Error("failed to start match", "session_id", s.ID, "error", err)
+		if err := s.startMatch("", 0); err != nil {
+			slog.Error(
+				"failed to start match",
+				"session_id", s.ID,
+				"error", err,
+			)
 			s.broadcastUnsolicitedState()
 		}
 		return
 	}
+
 	s.broadcastUnsolicitedState()
 }
 
@@ -533,8 +817,75 @@ func (s *Session) startMatch(requesterID string, seq uint64) error {
 		return err
 	}
 	s.current = current
+	s.Metrics.Inc(admin.MatchesStarted)
+
+	// Record metadata for the new match.
+	s.matchNumber++
+	s.matchStartedAt = time.Now().UTC()
+	s.matchActions = nil
+
+	// Snapshot the original match participants.
+	s.matchParticipants = make(
+		[]persistence.ParticipantRecord,
+		0,
+		len(s.current.RosterOrder),
+	)
+
+	for seat, id := range s.current.RosterOrder {
+		member := s.members[id]
+
+		s.matchParticipants = append(
+			s.matchParticipants,
+			persistence.ParticipantRecord{
+				ClientID:    member.ClientID,
+				DisplayName: member.DisplayName,
+				Role:        string(member.Role),
+				Seat:        seat,
+			},
+		)
+	}
+
 	s.broadcastState(requesterID, seq)
 	return nil
+}
+
+func (s *Session) recordMatchAction(
+	action game.Action,
+	outcome, rejectionCode, rejectionReason string,
+) {
+	payload := make([]byte, len(action.Payload))
+	copy(payload, action.Payload)
+
+	version := int64(s.stateVersion)
+	s.matchActions = append(
+		s.matchActions,
+		persistence.ActionRecord{
+			Seq:             int64(len(s.matchActions) + 1),
+			ClientID:        action.ActorID,
+			ReceivedAt:      time.Now().UTC(),
+			Payload:         payload,
+			Outcome:         outcome,
+			RejectionCode:   rejectionCode,
+			RejectionReason: rejectionReason,
+			StateVersion:    &version,
+		},
+	)
+
+	for i := range s.matchParticipants {
+		p := &s.matchParticipants[i]
+
+		if p.ClientID != action.ActorID {
+			continue
+		}
+
+		if outcome == persistence.ActionAccepted {
+			p.ActionsAccepted++
+		} else {
+			p.ActionsRejected++
+		}
+
+		break
+	}
 }
 
 func (s *Session) handleSubmit(req *submitMsg) {
@@ -545,7 +896,8 @@ func (s *Session) handleSubmit(req *submitMsg) {
 		return
 	}
 
-	if _, ok := s.members[action.ActorID]; !ok {
+	member, ok := s.members[action.ActorID]
+	if !ok {
 		s.rejectAction(req, transport.CodeNotInSession, ErrNotInSession)
 		return
 	}
@@ -567,19 +919,40 @@ func (s *Session) handleSubmit(req *submitMsg) {
 
 	if err := s.current.ApplyAction(action); err != nil {
 		code := transport.CodeIllegalAction
+		counter := admin.ActionsRejectedIllegal
 
 		switch {
 		case errors.Is(err, match.ErrNotYourTurn):
 			code = transport.CodeOutOfTurn
+			counter = admin.ActionsRejectedOutOfTurn
 		case errors.Is(err, game.ErrMalformedAction):
 			code = transport.CodeMalformedMessage
+			counter = admin.ActionsRejectedMalformed
 		}
+		member.Rejected++
+		s.Metrics.Inc(counter)
+
+		s.recordMatchAction(
+			action,
+			persistence.ActionRejected,
+			code.String(),
+			err.Error(),
+		)
 
 		s.rejectAction(req, code, err)
 		return
 	}
 
+	member.Accepted++
+	s.Metrics.Inc(admin.ActionsAccepted)
 	s.stateVersion++
+
+	s.recordMatchAction(
+		action,
+		persistence.ActionAccepted,
+		"",
+		"",
+	)
 
 	slog.Info("action accepted",
 		"session_id", s.ID,
@@ -592,24 +965,116 @@ func (s *Session) handleSubmit(req *submitMsg) {
 	s.broadcastState(action.ActorID, action.ID)
 
 	if result, done := s.current.Outcome(); done {
-		s.endMatch(result)
+		s.endMatch(result, transport.EndCompleted)
 	}
 }
 
-func (s *Session) endMatch(result game.MatchResult) {
+func (s *Session) saveTerminalMatch(
+	reason string,
+	winners []string,
+	isDraw bool,
+) {
+	if s.persist == nil {
+		return
+	}
+
+	// Identify the winning players.
+	winnerSet := make(map[string]bool, len(winners))
+	for _, id := range winners {
+		winnerSet[id] = true
+	}
+
+	// Copy the participant snapshot and assign winners.
+	participants := append(
+		[]persistence.ParticipantRecord(nil),
+		s.matchParticipants...,
+	)
+
+	for i := range participants {
+		participants[i].IsWinner =
+			winnerSet[participants[i].ClientID]
+	}
+
+	// Preserve the action history.
+	actions := append(
+		[]persistence.ActionRecord(nil),
+		s.matchActions...,
+	)
+
+	// Construct the database record.
+	record := persistence.MatchRecord{
+		SessionID:         s.ID,
+		SessionCreatedAt:  s.createdAt,
+		MatchNumber:       s.matchNumber,
+		GameID:            s.GameName,
+		StartedAt:         s.matchStartedAt,
+		EndedAt:           time.Now().UTC(),
+		TerminationReason: reason,
+		IsDraw:            isDraw,
+		Participants:      participants,
+		Actions:           actions,
+	}
+
+	// Save the match with a five-second timeout.
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	_, err := s.persist.SaveMatch(ctx, record)
+	if err != nil {
+		log.Printf(
+			"session %s: failed to save match %d: %v",
+			s.ID,
+			s.matchNumber,
+			err,
+		)
+	}
+}
+
+// Accepted actions of the current match, in order, for replay
+func (s *Session) acceptedActions() []game.Action {
+	actions := make([]game.Action, 0, len(s.matchActions))
+	for _, a := range s.matchActions {
+		if a.Outcome != persistence.ActionAccepted {
+			continue
+		}
+		actions = append(actions, game.Action{
+			ID:      uint64(a.Seq),
+			ActorID: a.ClientID,
+			Payload: append([]byte(nil), a.Payload...),
+		})
+	}
+	return actions
+}
+
+func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndReason) {
 	s.history = append(s.history, MatchResult{
 		Turns:       s.current.Turns,
 		Result:      result,
+		EndReason:   reason,
 		Seed:        s.current.Seed,
 		RosterOrder: append([]string(nil), s.current.RosterOrder...),
 		Roles:       cloneRoles(s.current.Roles),
-		Actions:     append([]game.Action(nil), s.current.Actions...),
+		Actions:     s.acceptedActions(),
 	})
-	s.broadcastMatchEnded(result, s.current.Turns, s.current.Seed)
-	s.current = nil
-	for _, m := range s.members {
-		m.Ready = false // require re-ready before next round
+	s.broadcastMatchEnded(result, s.current.Turns, reason, s.current.Seed)
+
+	// Persist the completed match.
+	termination := string(result.TerminationReason())
+	if termination == "" {
+		termination = "COMPLETED"
 	}
+	winners := result.GetWinnerIDs()
+	s.saveTerminalMatch(termination, winners, len(winners) == 0)
+
+	s.current = nil
+	s.Metrics.Inc(admin.MatchesCompleted)
+	for _, m := range s.members {
+		m.Ready = false
+	}
+	s.promoteOwner() // the owner may have left during the match
 	s.stateVersion++
 	s.broadcastUnsolicitedState()
 }
@@ -630,13 +1095,14 @@ func (s *Session) handleLegalMoves(l *legalMovesMsg) {
 	l.reply <- s.current.LegalActions(l.clientID)
 }
 
-func (s *Session) handleInfo(i *infoMsg) {
+func (s *Session) handlePublicInfo(i *publicInfoMsg) {
 	status := transport.StatusWaiting
 	if s.current != nil {
 		status = transport.StatusInProgress
 	}
 	i.reply <- transport.SessionInfo{
 		SessionID:     s.ID,
+		JoinToken:     s.joinTokenValue(),
 		GameID:        s.GameName,
 		Status:        status,
 		Players:       s.players(),
@@ -648,7 +1114,7 @@ func (s *Session) handleInfo(i *infoMsg) {
 func (s *Session) handleHistory(h *historyMsg) {
 	matches := make([]transport.MatchResult, len(s.history))
 	for i, r := range s.history {
-		matches[i] = s.transportResult(r.Result, r.Turns, r.Seed)
+		matches[i] = s.transportResult(r.Result, r.Turns, r.EndReason, r.Seed)
 	}
 	h.reply <- matches
 }
@@ -658,11 +1124,10 @@ func (s *Session) players() []transport.SessionPlayer {
 	players := make([]transport.SessionPlayer, 0, len(s.order))
 	for _, id := range s.order {
 		if m, ok := s.members[id]; ok {
-			// TODO: track connection status on Member once disconnects keep members (reconnect grace period)
 			players = append(players, transport.SessionPlayer{
 				PlayerID:    id,
 				DisplayName: m.DisplayName,
-				Connected:   true,
+				Connected:   m.Connected,
 				Ready:       m.Ready,
 				Role:        string(m.Role),
 			})
@@ -679,7 +1144,7 @@ func (s *Session) viewFor(memberID string) transport.StateUpdate {
 		Status:        transport.StatusWaiting,
 		Players:       s.players(),
 		StateVersion:  s.stateVersion,
-		OwnerPlayerID: s.owner(),
+		OwnerPlayerID: s.Owner(),
 		JoinToken:     s.joinTokenValue(),
 	}
 	if s.current != nil {
@@ -701,9 +1166,12 @@ func (s *Session) broadcastUnsolicitedState() {
 	s.broadcastState("", 0)
 }
 
-// Sends each member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited
+// Sends each connected member its StateUpdate. requesterID's copy replies to seq; all others are unsolicited
 func (s *Session) broadcastState(requesterID string, seq uint64) {
 	for id, m := range s.members {
+		if !m.Connected {
+			continue
+		}
 		var inReplyTo uint64
 		if id == requesterID {
 			inReplyTo = seq
@@ -713,25 +1181,26 @@ func (s *Session) broadcastState(requesterID string, seq uint64) {
 }
 
 // Convert a finished match result to wire form
-func (s *Session) transportResult(result game.MatchResult, turns int, seed int64) transport.MatchResult {
-	// TODO: per-player summaries from the action log, and end reasons other than completion
+func (s *Session) transportResult(result game.MatchResult, turns int, reason transport.MatchEndReason, seed int64) transport.MatchResult {
+	// TODO: per-player summaries from the action log
 	winners := result.GetWinnerIDs()
 	return transport.MatchResult{
 		SessionID:         s.ID,
 		WinnerPlayerIDs:   winners,
 		Draw:              len(winners) == 0,
-		Reason:            transport.EndCompleted,
+		Reason:            reason,
 		TerminationReason: string(result.TerminationReason()),
 		Turns:             uint32(turns),
 		RandomSeed:        seed,
 	}
 }
 
-func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int, seed int64) {
-	// TODO: per-player summaries from the action log, and end reasons other than completion
-	payload := transport.EncodeMatchResult(s.transportResult(result, turns, seed))
+func (s *Session) broadcastMatchEnded(result game.MatchResult, turns int, reason transport.MatchEndReason, seed int64) {
+	payload := transport.EncodeMatchResult(s.transportResult(result, turns, reason, seed))
 	for _, m := range s.members {
-		m.Sender.Send(payload) // identical for every recipient, so the slice is shared
+		if m.Connected {
+			m.Sender.Send(payload) // identical for every recipient, so the slice is shared
+		}
 	}
 }
 

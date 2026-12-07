@@ -618,8 +618,9 @@ func TestViewForEncodesPrivateHandAndPublicPlayerData(t *testing.T) {
 	if decodedView.self.handSize != 1 || len(decodedView.self.hand) != 1 {
 		t.Errorf("self hand = %d cards, want private size and one card", len(decodedView.self.hand))
 	}
-	if _, err := state.viewFor("missing"); err == nil {
-		t.Error("viewFor accepted an unknown player")
+	spectator := state.viewFor("spectator")
+	if len(spectator.self.hand) != 0 || len(spectator.players) != len(state.players) {
+		t.Errorf("spectator view = %+v, want every player and no hand", spectator)
 	}
 }
 
@@ -1019,32 +1020,48 @@ func TestOutcomeCoversOngoingWinAndTieCases(t *testing.T) {
 }
 
 func testState(alice, bob, dealer, pool []*Card) State {
-	players := []Player{
-		{PlayerOutsideView: PlayerOutsideView{id: "alice", order: 0}},
-		{PlayerOutsideView: PlayerOutsideView{id: "bob", order: 1}},
-		{PlayerOutsideView: PlayerOutsideView{id: "dealer", order: 2}},
+	inputs := [][]*Card{alice, bob, dealer, pool}
+
+	// Copy every card into the deck before taking any pointers into it.
+	totalCards := 0
+	for _, cards := range inputs {
+		totalCards += len(cards)
 	}
-	hands := [][]*Card{alice, bob, dealer}
-	for i, hand := range hands {
-		players[i].hand = hand
-		players[i].handSize = len(hand)
-		for _, card := range hand {
-			card.Holder = &players[i]
+
+	state := State{
+		players: []Player{
+			{PlayerOutsideView: PlayerOutsideView{id: "alice", order: 0}},
+			{PlayerOutsideView: PlayerOutsideView{id: "bob", order: 1}},
+			{PlayerOutsideView: PlayerOutsideView{id: "dealer", order: 2}},
+		},
+		cards: make([]Card, 0, totalCards),
+	}
+
+	offsets := make([]int, len(inputs))
+	for i, cards := range inputs {
+		offsets[i] = len(state.cards)
+		for _, card := range cards {
+			copy := *card
+			copy.Holder = nil
+			state.cards = append(state.cards, copy)
 		}
 	}
-	cards := append([]Card(nil), dereferenceCards(alice)...)
-	cards = append(cards, dereferenceCards(bob)...)
-	cards = append(cards, dereferenceCards(dealer)...)
-	cards = append(cards, dereferenceCards(pool)...)
-	return State{players: players, cards: cards}
-}
 
-func dereferenceCards(cards []*Card) []Card {
-	out := make([]Card, 0, len(cards))
-	for _, card := range cards {
-		out = append(out, *card)
+	// Hands must reference the actual cards in state.cards.
+	for playerIndex := range state.players {
+		player := &state.players[playerIndex]
+		input := inputs[playerIndex]
+
+		for cardIndex := range input {
+			card := &state.cards[offsets[playerIndex]+cardIndex]
+			card.Holder = player
+			player.hand = append(player.hand, card)
+		}
+
+		player.handSize = len(player.hand)
 	}
-	return out
+
+	return state
 }
 
 func TestOutcomeReportsHighestBookCount(t *testing.T) {
@@ -1069,5 +1086,230 @@ func TestOutcomeReportsHighestBookCount(t *testing.T) {
 	}
 	if outcome.TerminationReason() != "No cards were left in play" {
 		t.Errorf("TerminationReason() = %q, want no-cards reason", outcome.TerminationReason())
+	}
+}
+
+func TestOnMemberLeaveReturnsCardsToPoolAndRemovesPlayer(t *testing.T) {
+	state := testState(
+		[]*Card{
+			{Suit: Spades, Rank: Ace},
+			{Suit: Hearts, Rank: King},
+		},
+		[]*Card{
+			{Suit: Diamonds, Rank: Three},
+		},
+		[]*Card{
+			{Suit: Clubs, Rank: Queen},
+		},
+		nil,
+	)
+
+	beforePoolSize := len(state.cardsInPool())
+	beforeAliceHandSize := len(state.players[0].hand)
+
+	next := (&Game{}).OnMemberLeave(state, "alice").(State)
+
+	if len(next.players) != 2 {
+		t.Fatalf("player count = %d, want 2", len(next.players))
+	}
+
+	for _, player := range next.players {
+		if player.id == "alice" {
+			t.Fatal("departing player alice was not removed")
+		}
+	}
+
+	if got, want := len(next.cardsInPool()), beforePoolSize+beforeAliceHandSize; got != want {
+		t.Errorf("pool size = %d, want %d", got, want)
+	}
+
+	if len(next.players[0].hand) != 1 || len(next.players[1].hand) != 1 {
+		t.Errorf("remaining hand sizes = %d, %d; want 1, 1",
+			len(next.players[0].hand), len(next.players[1].hand))
+	}
+
+	if next.players[0].id != "bob" || next.players[1].id != "dealer" {
+		t.Errorf("remaining players = %q, %q; want bob, dealer",
+			next.players[0].id, next.players[1].id)
+	}
+
+	for i, player := range next.players {
+		if player.order != i {
+			t.Errorf("%s has order %d, want %d", player.id, player.order, i)
+		}
+	}
+}
+
+func TestOnMemberLeaveDoesNotMutatePreviousState(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	originalPlayerCount := len(state.players)
+	originalPoolSize := len(state.cardsInPool())
+	originalAliceHandSize := len(state.players[0].hand)
+
+	_ = (&Game{}).OnMemberLeave(state, "alice")
+
+	if len(state.players) != originalPlayerCount {
+		t.Errorf("original player count changed to %d", len(state.players))
+	}
+
+	if got := len(state.cardsInPool()); got != originalPoolSize {
+		t.Errorf("original pool size changed to %d, want %d", got, originalPoolSize)
+	}
+
+	if got := len(state.players[0].hand); got != originalAliceHandSize {
+		t.Errorf("original alice hand size changed to %d, want %d",
+			got, originalAliceHandSize)
+	}
+}
+
+func TestOnMemberLeavePreservesCurrentTurnWhenAnotherPlayerLeaves(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 1 // Bob's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "bob" {
+		t.Errorf("ActiveTurn() = %v, want [bob]", active)
+	}
+}
+
+func TestOnMemberLeaveAdvancesTurnWhenCurrentPlayerLeaves(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 1 // Bob's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "bob")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "dealer" {
+		t.Errorf("ActiveTurn() = %v, want [dealer]", active)
+	}
+}
+
+func TestOnMemberLeavePreservesTurnAcrossWraparound(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		[]*Card{{Suit: Diamonds, Rank: Three}},
+		nil,
+	)
+
+	state.turnNumber = 2 // Dealer's turn.
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+
+	active := (&Game{}).ActiveTurn(next)
+	if len(active) != 1 || active[0] != "dealer" {
+		t.Errorf("ActiveTurn() = %v, want [dealer]", active)
+	}
+}
+
+func TestOnMemberLeaveEndsMatchWhenOnePlayerRemains(t *testing.T) {
+	state := testState(
+		[]*Card{{Suit: Spades, Rank: Ace}},
+		[]*Card{{Suit: Hearts, Rank: King}},
+		nil,
+		nil,
+	)
+
+	next := (&Game{}).OnMemberLeave(state, "alice")
+	next = (&Game{}).OnMemberLeave(next, "bob")
+
+	result, complete := (&Game{}).Outcome(next)
+	if !complete {
+		t.Fatal("Outcome() reported an incomplete match with one player remaining")
+	}
+
+	outcome, ok := result.(Outcome)
+	if !ok {
+		t.Fatalf("Outcome() returned %T, want gofish.Outcome", result)
+	}
+
+	if got := outcome.GetWinnerIDs(); len(got) != 1 || got[0] != "dealer" {
+		t.Errorf("winner IDs = %v, want [dealer]", got)
+	}
+}
+
+func assertConsistent(t *testing.T, g *Game, s State) {
+	t.Helper()
+	ids := map[string]bool{}
+	for i := range s.players {
+		p := &s.players[i]
+		ids[p.id] = true
+		if p.order != i {
+			t.Errorf("%s has order %d at index %d", p.id, p.order, i)
+		}
+		for _, c := range p.hand {
+			if c.Holder != p {
+				t.Errorf("a card in %s's hand has a different Holder", p.id)
+			}
+		}
+	}
+	_ = s.clone() // panics on dangling pointers
+	if len(s.players) < 2 {
+		return
+	}
+	active := g.ActiveTurn(s)
+	if len(active) != 1 || !ids[active[0]] {
+		t.Fatalf("ActiveTurn = %v, want one remaining player", active)
+	}
+	specs := g.LegalActions(s, active[0])
+	if len(specs) == 0 {
+		t.Errorf("%s is active with no legal actions", active[0])
+	}
+	for _, spec := range specs {
+		a := game.Action{ActorID: active[0], Payload: spec.Payload}
+		if err := g.Validate(s, a); err != nil {
+			t.Errorf("legal action rejected: %v", err)
+		}
+		g.Apply(s, a) // must not panic
+	}
+}
+
+func TestLeaveAtEveryPoint(t *testing.T) {
+	g := &Game{}
+	ids := []string{"a", "b", "c", "d"}
+	roles := map[string]game.Role{"a": game.RolePlayer, "b": game.RolePlayer, "c": game.RolePlayer, "d": RoleDealer}
+	var state game.GameState = g.NewStateWithSeed(ids, roles, 1)
+	for step := 0; step < 60; step++ {
+		s := state.(State)
+		for _, id := range ids {
+			t.Run(fmt.Sprintf("step%d/leave-%s", step, id), func(t *testing.T) {
+				left := g.OnMemberLeave(s, id).(State)
+				assertConsistent(t, g, left)
+				for _, second := range ids { // a second departure must also leave a sound state
+					if second != id {
+						assertConsistent(t, g, g.OnMemberLeave(left, second).(State))
+					}
+				}
+			})
+		}
+		if _, done := g.Outcome(state); done {
+			return
+		}
+		active := g.ActiveTurn(state)[0]
+		specs := g.LegalActions(state, active)
+		if len(specs) == 0 {
+			t.Fatalf("step %d: %s has no legal actions", step, active)
+		}
+		state = g.Apply(state, game.Action{ActorID: active, Payload: specs[0].Payload})
 	}
 }

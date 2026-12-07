@@ -32,7 +32,7 @@ func startGoFishMatch(t *testing.T) (*session.Session, context.Context, map[stri
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := session.NewSession("s1", gofish.Name, &goFishIntegrationGame{}, true)
+	s := session.NewSession("s1", gofish.Name, &goFishIntegrationGame{}, true, nil)
 	go s.Run(ctx)
 
 	ids := []string{"alice", "bob", "dealer"}
@@ -120,5 +120,65 @@ func TestGoFishStartsWithDealtHandsAndAcceptsARequest(t *testing.T) {
 	}
 	if len(s.LegalMoves(ctx, requestee)) == 0 {
 		t.Errorf("requestee %s has no legal response", requestee)
+	}
+}
+
+func TestGoFishStartsWithASpectator(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true, nil)
+	go s.Run(ctx)
+
+	ids := []string{"dealer", "p1", "p2", "p3", "p4", "p5", "spectator"}
+	recorders := make(map[string]*recorder, len(ids))
+	for i, id := range ids {
+		recorders[id] = newRecorder()
+		if err := s.Join(ctx, id, id, uint64(i+1), recorders[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, id := range ids[:6] {
+		s.SetReady(ctx, id, true, uint64(i+10))
+	}
+	for _, id := range ids {
+		var state *v1.StateUpdate
+		for state.GetStatus() != v1.SessionStatus_SESSION_STATUS_IN_PROGRESS {
+			state = recorders[id].next(t).GetStateUpdate()
+		}
+		if len(state.GetEncodedView()) == 0 {
+			t.Errorf("%s received an empty view", id)
+		}
+	}
+}
+
+// When the dealer leaves the lobby, the new owner becomes the dealer and the match can start
+func TestGoFishNewOwnerBecomesDealer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	s := session.NewSession("s1", gofish.Name, &gofish.Game{}, true, nil)
+	go s.Run(ctx)
+
+	join := func(id string) {
+		if err := s.Join(ctx, id, id, 1, newRecorder()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	join("dealer")
+	join("p1")
+	join("p2")
+	s.Leave(ctx, "dealer")
+	join("p3")
+	for _, id := range []string{"p1", "p2", "p3"} {
+		s.SetReady(ctx, id, true, 2)
+	}
+
+	info, ok := s.PublicInfo(ctx)
+	if !ok || info.Status != v1.SessionStatus_SESSION_STATUS_IN_PROGRESS {
+		t.Fatalf("expected the match to start, got %+v", info)
+	}
+	for _, p := range info.Players {
+		if isDealer := p.Role == string(gofish.RoleDealer); isDealer != (p.PlayerID == info.OwnerPlayerID) {
+			t.Errorf("%s has role %s, owner is %s", p.PlayerID, p.Role, info.OwnerPlayerID)
+		}
 	}
 }
