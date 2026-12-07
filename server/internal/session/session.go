@@ -625,9 +625,6 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if !ok || m.Connected || m.graceGen != e.gen {
 		return // stale: left, resumed, or disconnected again
 	}
-	if s.current != nil && m.Role == game.RolePlayer {
-		s.endMatchOnDisconnect(e.clientID)
-	}
 	s.removeMember(e.clientID, true)
 }
 
