@@ -10,6 +10,8 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/game"
 )
 
+var _ game.Game = (*Game)(nil) // Compile-time check that the ruleset implements Game
+
 const Name = "ultimate_tictactoe"
 
 const (
