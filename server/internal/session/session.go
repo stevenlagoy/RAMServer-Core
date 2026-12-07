@@ -16,6 +16,7 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/match"
+	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
@@ -31,12 +32,12 @@ type Member struct {
 	Sender      Sender
 	Role        game.Role
 	Ready       bool
-	Connected   bool // false while their seat is held for a reconnect
+	Connected   bool  // false while their seat is held for a reconnect
+	Accepted    int64 // actions the game applied for this member
+	Rejected    int64 // actions refused for this member
 
 	graceGen   uint64      // bumped on each disconnect so stale expiries are ignored
 	graceTimer *time.Timer // removes the member when the grace period ends
-	Accepted   int64       // actions the game applied for this member
-	Rejected   int64       // actions refused for this member
 }
 
 // One completed round for Session history and leaderboards
@@ -61,13 +62,21 @@ type Session struct {
 	Game     game.Game
 	Public   bool
 
-	// Optional counters
+	// Optional administration counters
 	Metrics *admin.Metrics
 	closed  atomic.Bool // set by Close
 
-	inbox   chan sessionMsg
-	stopped chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
-	onEmpty func()        // set by SessionStore before Run starts; called when the last member leaves
+	inbox     chan sessionMsg
+	persist   persistence.Store
+	createdAt time.Time
+	stopped   chan struct{} // closed when Run returns, so callers stop waiting on a Session that will never answer
+	onEmpty   func()        // set by SessionStore before Run starts; called when the last member leaves
+
+	// Owned by the Session.Run goroutine.
+	matchNumber       int
+	matchStartedAt    time.Time
+	matchParticipants []persistence.ParticipantRecord
+	matchActions      []persistence.ActionRecord
 
 	// Below owned exclusively by Run goroutine
 
@@ -96,7 +105,12 @@ func (s *Session) joinTokenValue() string {
 }
 
 // Creates an empty Session; its creator joins through Join like any other member
-func NewSession(id, gameName string, g game.Game, public bool) *Session {
+func NewSession(
+	id, gameName string,
+	g game.Game,
+	public bool,
+	persist persistence.Store,
+) *Session {
 	s := &Session{
 		ID:           id,
 		GameName:     gameName,
@@ -105,6 +119,8 @@ func NewSession(id, gameName string, g game.Game, public bool) *Session {
 		inbox:        make(chan sessionMsg),
 		stopped:      make(chan struct{}),
 		members:      make(map[string]*Member),
+		persist:      persist,
+		createdAt:    time.Now().UTC(),
 		stateVersion: 1,
 	}
 	s.created = time.Now()
@@ -449,6 +465,12 @@ func (s *Session) Run(ctx context.Context) {
 				return // handle nothing else, so no one joins a Session that has been removed
 			}
 		case <-ctx.Done():
+			// The ruleset did not produce a terminal result before shutdown.
+			// Preserve the unfinished match without declaring a winner or draw.
+			if s.current != nil {
+				s.saveTerminalMatch("ABORTED", nil, false)
+				s.current = nil
+			}
 			return
 		}
 	}
@@ -603,7 +625,10 @@ func (s *Session) handleExpire(e *expireMsg) {
 	if !ok || m.Connected || m.graceGen != e.gen {
 		return // stale: left, resumed, or disconnected again
 	}
-	s.removeMember(e.clientID, true)
+	if s.current != nil && m.Role == game.RolePlayer {
+		s.endMatchOnDisconnect(e.clientID)
+	}
+	s.removeMember(e.clientID)
 }
 
 // Ends the match with every other player as the winner
@@ -638,6 +663,12 @@ func (s *Session) removeMember(clientID string, disconnected bool) {
 	s.stateVersion++
 
 	if len(s.members) == 0 {
+		// An empty session will exit Run without taking its ctx.Done path.
+		// Preserve a match abandoned by its last participant before exiting.
+		if s.current != nil {
+			s.saveTerminalMatch("ABORTED", nil, false)
+			s.current = nil
+		}
 		s.emptied = true
 		if s.onEmpty != nil {
 			s.onEmpty()
@@ -753,8 +784,78 @@ func (s *Session) startMatch(requesterID string, seq uint64) error {
 	}
 	s.current = current
 	s.Metrics.Inc(admin.MatchesStarted)
+
+	// Record metadata for the new match.
+	s.matchNumber++
+	s.matchStartedAt = time.Now().UTC()
+	s.matchActions = nil
+
+	// Snapshot the original match participants.
+	s.matchParticipants = make(
+		[]persistence.ParticipantRecord,
+		0,
+		len(s.current.RosterOrder),
+	)
+
+	for seat, id := range s.current.RosterOrder {
+		member := s.members[id]
+
+		s.matchParticipants = append(
+			s.matchParticipants,
+			persistence.ParticipantRecord{
+				ClientID:    member.ClientID,
+				DisplayName: member.DisplayName,
+				Role:        string(member.Role),
+				Seat:        seat,
+			},
+		)
+	}
+
+	// Track match creation for administration metrics.
+	if s.Metrics != nil {
+		s.Metrics.Inc(admin.MatchesStarted)
+	}
 	s.broadcastState(requesterID, seq)
 	return nil
+}
+
+func (s *Session) recordMatchAction(
+	action game.Action,
+	outcome, rejectionCode, rejectionReason string,
+) {
+	payload := make([]byte, len(action.Payload))
+	copy(payload, action.Payload)
+
+	version := int64(s.stateVersion)
+	s.matchActions = append(
+		s.matchActions,
+		persistence.ActionRecord{
+			Seq:             int64(len(s.matchActions) + 1),
+			ClientID:        action.ActorID,
+			ReceivedAt:      time.Now().UTC(),
+			Payload:         payload,
+			Outcome:         outcome,
+			RejectionCode:   rejectionCode,
+			RejectionReason: rejectionReason,
+			StateVersion:    &version,
+		},
+	)
+
+	for i := range s.matchParticipants {
+		p := &s.matchParticipants[i]
+
+		if p.ClientID != action.ActorID {
+			continue
+		}
+
+		if outcome == persistence.ActionAccepted {
+			p.ActionsAccepted++
+		} else {
+			p.ActionsRejected++
+		}
+
+		break
+	}
 }
 
 func (s *Session) handleSubmit(req *submitMsg) {
@@ -801,6 +902,13 @@ func (s *Session) handleSubmit(req *submitMsg) {
 		member.Rejected++
 		s.Metrics.Inc(counter)
 
+		s.recordMatchAction(
+			action,
+			persistence.ActionRejected,
+			code.String(),
+			err.Error(),
+		)
+
 		s.rejectAction(req, code, err)
 		return
 	}
@@ -808,6 +916,13 @@ func (s *Session) handleSubmit(req *submitMsg) {
 	member.Accepted++
 	s.Metrics.Inc(admin.ActionsAccepted)
 	s.stateVersion++
+
+	s.recordMatchAction(
+		action,
+		persistence.ActionAccepted,
+		"",
+		"",
+	)
 
 	slog.Info("action accepted",
 		"session_id", s.ID,
@@ -824,21 +939,86 @@ func (s *Session) handleSubmit(req *submitMsg) {
 	}
 }
 
+func (s *Session) saveTerminalMatch(
+	reason string,
+	winners []string,
+	isDraw bool,
+) {
+	if s.persist == nil {
+		return
+	}
+
+	// Identify the winning players.
+	winnerSet := make(map[string]bool, len(winners))
+	for _, id := range winners {
+		winnerSet[id] = true
+	}
+
+	// Copy the participant snapshot and assign winners.
+	participants := append(
+		[]persistence.ParticipantRecord(nil),
+		s.matchParticipants...,
+	)
+
+	for i := range participants {
+		participants[i].IsWinner =
+			winnerSet[participants[i].ClientID]
+	}
+
+	// Preserve the action history.
+	actions := append(
+		[]persistence.ActionRecord(nil),
+		s.matchActions...,
+	)
+
+	// Construct the database record.
+	record := persistence.MatchRecord{
+		SessionID:         s.ID,
+		SessionCreatedAt:  s.createdAt,
+		MatchNumber:       s.matchNumber,
+		GameID:            s.GameName,
+		StartedAt:         s.matchStartedAt,
+		EndedAt:           time.Now().UTC(),
+		TerminationReason: reason,
+		IsDraw:            isDraw,
+		Participants:      participants,
+		Actions:           actions,
+	}
+
+	// Save the match with a five-second timeout.
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	_, err := s.persist.SaveMatch(ctx, record)
+	if err != nil {
+		log.Printf(
+			"session %s: failed to save match %d: %v",
+			s.ID,
+			s.matchNumber,
+			err,
+		)
+	}
+}
+
 func (s *Session) endMatch(result game.MatchResult, reason transport.MatchEndReason) {
-	s.history = append(s.history, MatchResult{
-		Turns:       s.current.Turns,
-		Result:      result,
-		EndReason:   reason,
-		Seed:        s.current.Seed,
-		RosterOrder: append([]string(nil), s.current.RosterOrder...),
-		Roles:       cloneRoles(s.current.Roles),
-		Actions:     append([]game.Action(nil), s.current.Actions...),
-	})
-	s.broadcastMatchEnded(result, s.current.Turns, reason, s.current.Seed)
+	s.history = append(s.history, MatchResult{Turns: s.current.Turns, Result: result, EndReason: reason})
+	s.broadcastMatchEnded(result, s.current.Turns, reason)
+
+	// Persist the completed match.
+	termination := string(result.TerminationReason())
+	if termination == "" {
+		termination = "COMPLETED"
+	}
+	winners := result.GetWinnerIDs()
+	s.saveTerminalMatch(termination, winners, len(winners) == 0)
+
 	s.current = nil
 	s.Metrics.Inc(admin.MatchesCompleted)
 	for _, m := range s.members {
-		m.Ready = false // require re-ready before next round
+		m.Ready = false
 	}
 	s.promoteOwner() // the owner may have left during the match
 	s.stateVersion++
