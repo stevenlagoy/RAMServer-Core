@@ -3,10 +3,12 @@ package session
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 )
 
 // Owns the lifetime of every active Session.
@@ -18,6 +20,7 @@ type SessionStore struct {
 	persist  persistence.Store
 	closing  bool
 	workers  sync.WaitGroup
+	Metrics  *admin.Metrics
 }
 
 type storedSession struct {
@@ -53,6 +56,14 @@ func (st *SessionStore) Create(id, gameName string, g game.Game, public bool) (*
 	}
 	ctx, cancel := context.WithCancel(st.ctx)
 	s := NewSession(id, gameName, g, public, st.persist)
+	s.Metrics = st.Metrics
+	st.Metrics.Inc(admin.SessionsCreated)
+	token, err := generateJoinToken(id)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("generate initial join token: %w", err)
+	}
+	s.setJoinToken(token)
 	s.onEmpty = func() { st.Remove(id) }
 	st.sessions[id] = storedSession{session: s, cancel: cancel}
 	st.workers.Add(1)
@@ -68,6 +79,14 @@ func (st *SessionStore) Get(id string) (*Session, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	stored, ok := st.sessions[id]
+	// Find by Join Token
+	if !ok {
+		for _, s := range st.sessions {
+			if strings.EqualFold(s.session.joinTokenValue(), id) {
+				stored, ok = s, true
+			}
+		}
+	}
 	return stored.session, ok
 }
 

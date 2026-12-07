@@ -51,11 +51,27 @@ func main() {
 		defer cloudStore.Close()
 
 		addr := ":" + port
-		handler := server.NewWebSocketHandler(ctx, server.DefaultConfig(), games, cloudStore)
+    cfg := server.DefaultConfig()
+    cfg.Hub = hub
 
-		httpServer := &http.Server{
-			Addr:              addr,
-			Handler:           handler,
+    adminHandler, err := startCloudAdmin(hub)
+    if err != nil {
+        log.Fatalf("Error starting the Cloud Run admin API: %v", err)
+    }
+
+    handler := server.NewWebSocketHandler(
+        ctx,
+        cfg,
+        games,
+        adminHandler,
+        cloudStore,
+    )
+
+    httpServer := &http.Server{
+        Addr:              addr,
+        Handler:           handler,
+        ReadHeaderTimeout: 10 * time.Second,
+    }
 			ReadHeaderTimeout: 10 * time.Second,
 		}
 
@@ -130,10 +146,21 @@ func main() {
 	}
 	defer listener.Close()
 
-	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
-		games.Register("stub", func() game.Game { return &StubGame.StubGame{} }) // for manual testing with leanclient
-	}
-	if err := server.Serve(ctx, listener, server.DefaultConfig(), games, store); err != nil {
+  if os.Getenv("RAMSERVER_STUB_GAME") != "" {
+      games.Register("stub", func() game.Game {
+          return &StubGame.StubGame{}
+      })
+  }
+
+  hub := server.NewHub()
+  if err := startAdmin(ctx, hub); err != nil {
+      log.Fatal("Error starting the admin API:", err)
+  }
+
+  cfg := server.DefaultConfig()
+  cfg.Hub = hub
+
+  if err := server.Serve(ctx, listener, cfg, games, store); err != nil {
 		log.Fatal(err)
 	}
 }

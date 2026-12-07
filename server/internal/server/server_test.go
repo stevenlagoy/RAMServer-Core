@@ -3,11 +3,15 @@ package server
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,8 +21,57 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/stevenlagoy/ramserver-core/server/gen/ramserver/v1"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
+
+func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
+	token := "ramadm_test"
+	tokenFile := filepath.Join(t.TempDir(), "admin-tokens")
+	if err := os.WriteFile(tokenFile, []byte("alice "+admin.HashToken(token)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := admin.NewTokenStore(tokenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	hub := NewHub()
+	cfg := DefaultConfig()
+	cfg.Hub = hub
+	adminHandler := admin.NewHandler(admin.Options{
+		Tokens:  tokens,
+		Control: hub,
+		Logs:    admin.NewLogRing(10),
+		Metrics: hub.Metrics,
+	})
+	handler := NewWebSocketHandler(ctx, cfg, game.NewRegistry(), adminHandler)
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1/whoami", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("whoami status = %d, want %d", resp.StatusCode, http.StatusOK)
+	}
+	var body map[string]string
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["admin"] != "alice" {
+		t.Fatalf("whoami admin = %q, want alice", body["admin"])
+	}
+}
 
 func testConfig() ServerConfig {
 	return ServerConfig{
@@ -266,6 +319,17 @@ func leaveRequest(seq uint64, sessionID string) *pb.ClientMessage {
 	return &pb.ClientMessage{
 		Sequence: seq,
 		Payload:  &pb.ClientMessage_LeaveSessionRequest{LeaveSessionRequest: &pb.LeaveSessionRequest{SessionId: sessionID}},
+	}
+}
+
+func generateJoinTokenRequest(seq uint64, sessionID string) *pb.ClientMessage {
+	return &pb.ClientMessage{
+		Sequence: seq,
+		Payload: &pb.ClientMessage_GenerateJoinTokenRequest{
+			GenerateJoinTokenRequest: &pb.GenerateJoinTokenRequest{
+				SessionId: sessionID,
+			},
+		},
 	}
 }
 
@@ -903,4 +967,65 @@ func TestEmptySessionIsRemoved(t *testing.T) {
 	if players := state.GetPlayers(); len(players) != 1 || players[0].GetPlayerId() != bobID {
 		t.Fatalf("expected Bob alone in a new session, got %v", players)
 	}
+}
+
+func TestGenerateJoinTokenOverProtocol(t *testing.T) {
+	addr, stopServer := startTestServer(t, testConfig())
+	defer stopServer()
+
+	alice, aliceR, _ := authenticate(t, addr, "Alice")
+	bob, bobR, _ := authenticate(t, addr, "Bob")
+
+	sessionID := createSession(t, alice, aliceR, 3)
+
+	sendMessage(t, bob, joinRequest(3, "stub", sessionID))
+	expectState(t, bob, bobR, 3, pb.SessionStatus_SESSION_STATUS_WAITING)
+	expectState(t, alice, aliceR, 0, pb.SessionStatus_SESSION_STATUS_WAITING)
+
+	sendMessage(t, alice, generateJoinTokenRequest(4, sessionID))
+
+	aliceState := expectState(
+		t, alice, aliceR, 4, pb.SessionStatus_SESSION_STATUS_WAITING,
+	)
+	bobState := expectState(
+		t, bob, bobR, 0, pb.SessionStatus_SESSION_STATUS_WAITING,
+	)
+
+	token := aliceState.GetSessionJoinToken()
+	if token == "" {
+		t.Fatal("expected a generated join token")
+	}
+	if bobState.GetSessionJoinToken() != token {
+		t.Fatalf("Bob received token %q, want %q",
+			bobState.GetSessionJoinToken(), token)
+	}
+}
+
+func TestGenerateJoinTokenRequiresOwnerOverProtocol(t *testing.T) {
+	addr, stopServer := startTestServer(t, testConfig())
+	defer stopServer()
+
+	alice, aliceR, _ := authenticate(t, addr, "Alice")
+	bob, bobR, _ := authenticate(t, addr, "Bob")
+
+	sessionID := createSession(t, alice, aliceR, 3)
+
+	sendMessage(t, bob, joinRequest(3, "stub", sessionID))
+	expectState(t, bob, bobR, 3, pb.SessionStatus_SESSION_STATUS_WAITING)
+	expectState(t, alice, aliceR, 0, pb.SessionStatus_SESSION_STATUS_WAITING)
+
+	sendMessage(t, bob, generateJoinTokenRequest(4, sessionID))
+	expectError(t, bob, bobR, 4, pb.ErrorCode_ERROR_CODE_ILLEGAL_ACTION)
+
+	expectNoMessage(t, alice, aliceR)
+}
+
+func TestGenerateJoinTokenRequiresSessionOverProtocol(t *testing.T) {
+	addr, stopServer := startTestServer(t, testConfig())
+	defer stopServer()
+
+	alice, aliceR, _ := authenticate(t, addr, "Alice")
+
+	sendMessage(t, alice, generateJoinTokenRequest(3, "session-missing"))
+	expectError(t, alice, aliceR, 3, pb.ErrorCode_ERROR_CODE_NOT_IN_SESSION)
 }

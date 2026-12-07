@@ -835,7 +835,7 @@ func TestInfoDescribesTheSession(t *testing.T) {
 	}
 	a.next(t)
 
-	info, ok := s.Info(ctx)
+	info, ok := s.PublicInfo(ctx)
 	if !ok || info.SessionID != "s1" || info.GameID != "test" || info.Status != transport.StatusWaiting ||
 		!info.Joinable || info.OwnerPlayerID != "a" || len(info.Players) != 1 || info.Players[0].Role != "player" {
 		t.Fatalf("unexpected info for a waiting session: %+v (ok=%v)", info, ok)
@@ -843,7 +843,7 @@ func TestInfoDescribesTheSession(t *testing.T) {
 
 	s.SetReady(ctx, "a", true, 2) // the stub starts with one ready player
 	a.next(t)
-	if info, _ := s.Info(ctx); info.Status != transport.StatusInProgress || info.Joinable {
+	if info, _ := s.PublicInfo(ctx); info.Status != transport.StatusInProgress || info.Joinable {
 		t.Fatalf("a running match must be in progress and not joinable, got %+v", info)
 	}
 }
@@ -854,7 +854,7 @@ func TestFullSessionIsNotJoinableInInfo(t *testing.T) {
 	if err := s.Join(ctx, "a", "", 1, a); err != nil {
 		t.Fatal(err)
 	}
-	if info, _ := s.Info(ctx); info.Joinable {
+	if info, _ := s.PublicInfo(ctx); info.Joinable {
 		t.Fatalf("a session with no free seat is joinable: %+v", info)
 	}
 }
@@ -906,5 +906,95 @@ func TestStateUpdatesCarryGameAnnotations(t *testing.T) {
 	started := a.next(t).GetStateUpdate()
 	if started.GetStatus() != pb.SessionStatus_SESSION_STATUS_IN_PROGRESS || started.GetAnnotations()["who"] != "a" {
 		t.Fatalf("expected an in-progress update annotated for a, got %v", started)
+	}
+}
+
+func TestGenerateJoinToken(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	owner, ownerSender := "owner", newFakeSender()
+	member, memberSender := "member", newFakeSender()
+
+	if err := s.Join(ctx, owner, "Alice", 1, ownerSender); err != nil {
+		t.Fatal(err)
+	}
+	ownerSender.next(t)
+
+	if err := s.Join(ctx, member, "Bob", 1, memberSender); err != nil {
+		t.Fatal(err)
+	}
+	ownerSender.next(t)
+	memberSender.next(t)
+
+	if err := s.GenerateJoinToken(ctx, owner, 7); err != nil {
+		t.Fatalf("GenerateJoinToken() error = %v", err)
+	}
+
+	ownerUpdate := ownerSender.next(t)
+	memberUpdate := memberSender.next(t)
+
+	if ownerUpdate.GetInReplyTo() != 7 {
+		t.Fatalf("owner in_reply_to = %d, want 7", ownerUpdate.GetInReplyTo())
+	}
+	if memberUpdate.GetInReplyTo() != 0 {
+		t.Fatalf("member in_reply_to = %d, want 0", memberUpdate.GetInReplyTo())
+	}
+
+	ownerState := ownerUpdate.GetStateUpdate()
+	memberState := memberUpdate.GetStateUpdate()
+	if ownerState == nil || memberState == nil {
+		t.Fatalf("expected StateUpdate broadcasts, got owner=%v member=%v",
+			ownerUpdate, memberUpdate)
+	}
+
+	token := ownerState.GetSessionJoinToken()
+	if token == "" {
+		t.Fatal("generated join token is empty")
+	}
+	if memberState.GetSessionJoinToken() != token {
+		t.Fatalf("member received token %q, want %q",
+			memberState.GetSessionJoinToken(), token)
+	}
+}
+
+func TestGenerateJoinTokenRequiresOwner(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+	ownerSender, memberSender := newFakeSender(), newFakeSender()
+
+	if err := s.Join(ctx, "owner", "Alice", 1, ownerSender); err != nil {
+		t.Fatal(err)
+	}
+	ownerSender.next(t)
+
+	if err := s.Join(ctx, "member", "Bob", 1, memberSender); err != nil {
+		t.Fatal(err)
+	}
+	ownerSender.next(t)
+	memberSender.next(t)
+
+	err := s.GenerateJoinToken(ctx, "member", 7)
+	var protocolErr *transport.ProtocolError
+	if !errors.As(err, &protocolErr) ||
+		protocolErr.Code != transport.CodeIllegalAction {
+		t.Fatalf("error = %v, want CodeIllegalAction", err)
+	}
+
+	// A rejected request must not broadcast a state update.
+	select {
+	case msg := <-ownerSender.frames:
+		t.Fatalf("owner unexpectedly received a message: %v", msg)
+	default:
+	}
+	select {
+	case msg := <-memberSender.frames:
+		t.Fatalf("member unexpectedly received a message: %v", msg)
+	default:
+	}
+}
+
+func TestGenerateJoinTokenRequiresMembership(t *testing.T) {
+	s, ctx := startSession(t, &StubGame.StubGame{})
+
+	if err := s.GenerateJoinToken(ctx, "outsider", 7); err == nil {
+		t.Fatal("expected an error for a non-member")
 	}
 }
