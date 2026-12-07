@@ -46,80 +46,100 @@ func main() {
 		return &ultimatetictactoe.Game{}
 	})
 
-	// Cloud Run supplies PORT. Keep its match records in durable Firestore,
-	// never in the ephemeral Cloud Run container filesystem.
-	if port := os.Getenv("PORT"); port != "" {
-		if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
-			log.Fatal("Cloud Run requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
-		}
-		projectID := os.Getenv("FIRESTORE_PROJECT_ID")
-		if projectID == "" {
-			projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
-		}
-		cloudStore, err := persistence.OpenFirestore(ctx, projectID)
-		if err != nil {
-			log.Fatalf("Failed to initialize Firestore: %v", err)
-		}
-		defer cloudStore.Close()
-
-		addr := ":" + port
-
-		hub := server.NewHub()
-		cfg := server.DefaultConfig()
-		cfg.Hub = hub
-
-		adminHandler, err := startCloudAdmin(hub)
-		if err != nil {
-			log.Fatalf("Error starting the Cloud Run admin API: %v", err)
-		}
-
-		handler := server.NewWebSocketHandler(
-			ctx,
-			cfg,
-			games,
-			adminHandler,
-			cloudStore,
+	switch os.Getenv("RAMSERVER_DEPLOYMENT_MODE") {
+	case "cloud":
+		runCloudServer(ctx, games)
+	case "", "local":
+		runLocalServer(ctx, games)
+	default:
+		log.Fatalf(
+			"Invalid RAMSERVER_DEPLOYMENT_MODE: %q (expected local or cloud)",
+			os.Getenv("RAMSERVER_DEPLOYMENT_MODE"),
 		)
+	}
+}
 
-		httpServer := &http.Server{
-			Addr:              addr,
-			Handler:           handler,
-			ReadHeaderTimeout: 10 * time.Second,
-		}
-
-		go func() {
-			log.Printf("HTTP/WebSocket server listening on %s", addr)
-
-			if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				log.Fatalf("HTTP server failed: %v", err)
-			}
-		}()
-
-		<-ctx.Done()
-		log.Println("Shutdown signal received")
-
-		// The HTTP server does not wait for hijacked WebSocket connections.
-		// Finish the session actors (including their terminal match saves)
-		// before closing the Firestore client.
-		handler.Shutdown()
-
-		shutdownCtx, cancel := context.WithTimeout(
-			context.Background(),
-			5*time.Second,
-		)
-		defer cancel()
-
-		if err := httpServer.Shutdown(shutdownCtx); err != nil {
-			log.Printf("HTTP shutdown error: %v", err)
-		}
-
-		return
+func runCloudServer(ctx context.Context, games *game.Registry) {
+	port := os.Getenv("PORT")
+	if port == "" {
+		log.Fatal("Cloud deployment requires PORT")
 	}
 
-	// Local TCP server mode
+	if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
+		log.Fatal("Cloud deployment requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
+	}
+
+	projectID := os.Getenv("FIRESTORE_PROJECT_ID")
+	if projectID == "" {
+		projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
+	}
+
+	cloudStore, err := persistence.OpenFirestore(ctx, projectID)
+	if err != nil {
+		log.Fatalf("Failed to initialize Firestore: %v", err)
+	}
+	defer cloudStore.Close()
+
+	addr := ":" + port
+
+	hub := server.NewHub()
+	cfg := server.DefaultConfig()
+	cfg.Hub = hub
+
+	adminHandler, err := startCloudAdmin(hub)
+	if err != nil {
+		log.Fatalf("Error starting the Cloud Run admin API: %v", err)
+	}
+
+	handler := server.NewWebSocketHandler(
+		ctx,
+		cfg,
+		games,
+		adminHandler,
+		cloudStore,
+	)
+
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	go func() {
+		log.Printf("HTTP/WebSocket server listening on %s", addr)
+
+		if err := httpServer.ListenAndServe(); err != nil &&
+			!errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("HTTP server failed: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("Shutdown signal received")
+
+	// Finish session actors and terminal match saves before closing Firestore.
+	handler.Shutdown()
+
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP shutdown error: %v", err)
+	}
+}
+
+func runLocalServer(ctx context.Context, games *game.Registry) {
+	// RAMSERVER_ADDR takes precedence. Otherwise, honor PORT if supplied.
 	addr := os.Getenv("RAMSERVER_ADDR")
 	if addr == "" {
-		addr = defaultAddr
+		if port := os.Getenv("PORT"); port != "" {
+			addr = ":" + port
+		} else {
+			addr = defaultAddr
+		}
 	}
 
 	dbPath := os.Getenv("RAMSERVER_DB_PATH")
@@ -151,10 +171,9 @@ func main() {
 
 	log.Printf("SQLite database initialized at %s", dbPath)
 
-	// Create a TCP listener
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Fatal("Error creating listener:", err)
+		log.Fatal("Error creating listener: ", err)
 	}
 	defer listener.Close()
 
@@ -166,11 +185,13 @@ func main() {
 
 	hub := server.NewHub()
 	if err := startAdmin(ctx, hub); err != nil {
-		log.Fatal("Error starting the admin API:", err)
+		log.Fatal("Error starting the admin API: ", err)
 	}
 
 	cfg := server.DefaultConfig()
 	cfg.Hub = hub
+
+	log.Printf("Local server listening on %s", addr)
 
 	if err := server.Serve(ctx, listener, cfg, games, store); err != nil {
 		log.Fatal(err)

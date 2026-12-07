@@ -1,9 +1,10 @@
+
 name: CI
 
 on:
   push:
     branches:
-      - '**' # All branches
+      - '**'
   pull_request:
     branches: [main]
 
@@ -40,9 +41,12 @@ jobs:
         working-directory: .
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - run: go vet ./...
-      - run: go build ./...
-      - run: go test -race -coverprofile=coverage.out ./...
+      - name: Run go vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Run tests
+        run: go test -race -coverprofile=coverage.out ./...
       - uses: actions/upload-artifact@v4
         with:
           name: server-coverage
@@ -86,11 +90,15 @@ jobs:
       - name: Start server and run load test
         shell: bash
         env:
-          RAMSERVER_PERSISTENCE_BACKEND: firestore
+          RAMSERVER_DEPLOYMENT_MODE: local
+          RAMSERVER_DB_PATH: /tmp/ramserver-ci.sqlite
+          RAMSERVER_PENDING_DIR: /tmp/ramserver-ci-pending
         run: |
           set -euo pipefail
+
           PORT=8080 ./ramserver-bin > server.log 2>&1 &
           server_pid=$!
+
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
 
           ready=false
@@ -99,19 +107,24 @@ jobs:
               ready=true
               break
             fi
+
             if ! kill -0 "$server_pid" 2>/dev/null; then
               echo "ramserver exited during startup; server.log:"
               sed -n '1,200p' server.log
               exit 1
             fi
+
             sleep 1
           done
+
           if [[ "$ready" != true ]]; then
             echo "ramserver did not become ready; server.log:"
             sed -n '1,200p' server.log
             exit 1
           fi
+
           ./loadtest --target ws://127.0.0.1:8080/connect --clients 2 --duration 30s
+
       - name: Upload load-test output
         if: always()
         uses: actions/upload-artifact@v4
@@ -122,6 +135,7 @@ jobs:
             server/loadtest-results.json
           if-no-files-found: ignore
           retention-days: 7
+
       - name: Warn on performance regression
         env:
           BASELINE_FILE: performance-baseline.json
@@ -131,21 +145,29 @@ jobs:
           python - <<'PY'
           import json
           import os
-          with open(os.environ["BASELINE_FILE"], encoding="utf-8") as f:
-            baseline = json.load(f)["action_latency_ms"]["p95"]
-          with open(os.environ["RESULT_FILE"], encoding="utf-8") as f:
-            current = json.load(f)["action_latency_ms"]["p95"]
-          threshold = baseline * (1+float(os.environ["MAX_REGRESSION_PERCENT"]) / 100)
-          if current > threshold:
-            print(
-              f"::warning title=Performance regression::"
-              f"p95 action latency is {current:.2f} ms; baseline is "
-              f"{baseline:.2f} ms (threshold {threshold:.2f} ms)."
-            )
-          else:
-            print(f"p95 action latency: {current:.2f} ms; baseline: {baseline:.2f} ms")
-          PY
 
+          with open(os.environ["BASELINE_FILE"], encoding="utf-8") as f:
+              baseline = json.load(f)["action_latency_ms"]["p95"]
+
+          with open(os.environ["RESULT_FILE"], encoding="utf-8") as f:
+              current = json.load(f)["action_latency_ms"]["p95"]
+
+          threshold = baseline * (
+              1 + float(os.environ["MAX_REGRESSION_PERCENT"]) / 100
+          )
+
+          if current > threshold:
+              print(
+                  f"::warning title=Performance regression::"
+                  f"p95 action latency is {current:.2f} ms; baseline is "
+                  f"{baseline:.2f} ms (threshold {threshold:.2f} ms)."
+              )
+          else:
+              print(
+                  f"p95 action latency: {current:.2f} ms; "
+                  f"baseline: {baseline:.2f} ms"
+              )
+          PY
 
   docker:
     name: Docker image
