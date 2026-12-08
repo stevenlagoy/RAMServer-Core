@@ -24,7 +24,7 @@ import (
 const (
 	defaultTarget       = "ws://127.0.0.1:8080/connect"
 	defaultResultsPath  = "loadtest-results.json"
-	protocolVersion     = "1.2"
+	protocolVersion     = "1.4"
 	maxFrameSize        = 64 << 10
 	maxClients          = 4
 	maxDuration         = 5 * time.Minute
