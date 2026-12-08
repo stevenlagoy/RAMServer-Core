@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-FROM bufbuild/buf:1.73.0 AS buf
-FROM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM bufbuild/buf:1.73.0 AS buf
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 WORKDIR /src
 
