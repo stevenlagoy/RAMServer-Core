@@ -44,7 +44,7 @@ These are the server's defaults. A client that breaks them is disconnected.
 
 ### 1. Connect and sign in
 
-1. Send `ConnectRequest` with `protocol_version` `"1.2"` and a `client_name` for your client. A server with
+1. Send `ConnectRequest` with `protocol_version` `"1.4"` and a `client_name` for your client. A server with
    a different major version replies with `ERROR_CODE_INVALID_PROTOCOL_VERSION` and closes the
    connection.
 2. Send `AuthRequest` with a `display_name`. The `AuthResponse` gives you a `player_id`, your identity for

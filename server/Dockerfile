@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
+FROM bufbuild/buf:1.73.0 AS buf
 FROM golang:1.24-alpine AS build
-COPY --from=bufbuild/buf:1.73.0 /usr/local/bin/buf /usr/local/bin/buf
+COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
 WORKDIR /src
 
 # Copy go files and download modules
