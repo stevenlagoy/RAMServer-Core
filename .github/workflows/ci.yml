@@ -101,14 +101,14 @@ jobs:
         run: go build ./...
 
       - name: Run tests
-        run: go test -coverprofile=coverage.out ./...
+        run: go test -coverprofile="${{ runner.temp }}\coverage.out" ./...
 
       - name: Upload Windows coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-server-coverage
-          path: server/coverage.out
+          path: ${{ runner.temp }}/coverage.out
           if-no-files-found: ignore
           retention-days: 7
 
