@@ -8,18 +8,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stevenlagoy/ramserver-core/server/config"
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
-
-/*
-https://medium.com/@diasmashikovnasa/tcp-listeners-and-servers-in-golang-a-beginners-guide-9032a9e2eeeb
-https://okanexe.medium.com/the-complete-guide-to-tcp-ip-connections-in-golang-1216dae27b5a
-https://oneuptime.com/blog/post/2026-01-25-concurrent-tcp-server-10k-connections-go/view
-*/
 
 // Configuration values for a server
 type ServerConfig struct {
@@ -37,16 +32,21 @@ type ServerConfig struct {
 
 // Get the default configuration for a medium-size server
 func DefaultConfig() ServerConfig {
+	return FromConfig(config.Default())
+}
+
+// Build the runtime configuration from the settings loaded by package config
+func FromConfig(c config.Config) ServerConfig {
 	return ServerConfig{
-		MaxConnections:      16, // Scale as #matches * 6 + some headroom
-		ReadTimeout:         30 * time.Second,
-		FirstMessageTimeout: 5 * time.Second, // Grace period for a client's first frame
-		WriteTimeout:        10 * time.Second,
-		CloseTimeout:        10 * time.Second,
-		PingInterval:        10 * time.Second, // Keep under ReadTimeout
-		OutQueueSize:        32,               // Messages queued per client before it's dropped as too slow
-		MaxConnectionsOneIP: 4,
-		ReconnectGrace:      15 * time.Second,
+		MaxConnections:      c.Server.MaxConnections,
+		ReadTimeout:         c.Server.ReadTimeout,
+		FirstMessageTimeout: c.Server.FirstMessageTimeout,
+		WriteTimeout:        c.Server.WriteTimeout,
+		CloseTimeout:        c.Server.CloseTimeout,
+		PingInterval:        c.Server.PingInterval,
+		OutQueueSize:        c.Server.OutQueueSize,
+		MaxConnectionsOneIP: int32(c.Server.MaxConnectionsPerIP),
+		ReconnectGrace:      c.Session.ReconnectGrace,
 	}
 }
 
@@ -86,20 +86,20 @@ func (l *ipLimiter) allow(addr net.Addr, max int32) (release func(), ok bool) {
 func Serve(
 	ctx context.Context,
 	listener net.Listener,
-	config ServerConfig,
+	cfg ServerConfig,
 	games *game.Registry,
 	store persistence.Store,
 ) error {
 	ipCounts := newIPLimiter()
 
 	// Semaphore to limit connections
-	sem := make(chan struct{}, config.MaxConnections)
+	sem := make(chan struct{}, cfg.MaxConnections)
 	var wg sync.WaitGroup
 
 	sessions := session.NewSessionStore(ctx, store)
 	players := newIdentities()
 
-	hub := config.Hub
+	hub := cfg.Hub
 	if hub == nil {
 		hub = NewHub()
 	}
@@ -123,7 +123,7 @@ func Serve(
 			select {
 			case <-ctx.Done():
 				log.Println("Waiting for connections to close...")
-				waitTimeout(&wg, config.CloseTimeout)
+				waitTimeout(&wg, cfg.CloseTimeout)
 				// Session shutdown saves unfinished matches. Wait before the caller
 				// closes SQLite or its disk-backed recovery store.
 				sessions.Shutdown()
@@ -145,7 +145,7 @@ func Serve(
 		}
 		backoff = 0
 
-		release, ok := ipCounts.allow(conn.RemoteAddr(), config.MaxConnectionsOneIP)
+		release, ok := ipCounts.allow(conn.RemoteAddr(), cfg.MaxConnectionsOneIP)
 		if !ok {
 			hub.Metrics.Inc(admin.ConnectionsRejectedPerIP)
 			conn.Close()
@@ -170,7 +170,7 @@ func Serve(
 			defer wg.Done()
 			defer func() { <-sem }() // Release slot when done
 			defer release()
-			client := NewClient(conn, config, games, sessions, players)
+			client := NewClient(conn, cfg, games, sessions, players)
 			defer hub.add(client)()
 			client.Run(ctx)
 		}(ctx, conn)

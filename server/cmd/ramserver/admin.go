@@ -8,39 +8,35 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/stevenlagoy/ramserver-core/server/config"
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/server"
 )
 
 // Keeps recent logs for admin API
-var logRing = captureLogs()
+var logRing *admin.LogRing
 
-func captureLogs() *admin.LogRing {
-	ring := admin.NewLogRing(2000)
+func captureLogs(lines int) *admin.LogRing {
+	ring := admin.NewLogRing(lines)
 	log.SetOutput(io.MultiWriter(os.Stderr, ring))
 	return ring
 }
 
-// Starts the admin API if RAMSERVER_ADMIN_ADDR is set. A token file is needed.
-//
-// RAMSERVER_ADMIN_ADDR                 listen address, like 127.0.0.1:8081
-// RAMSERVER_ADMIN_TOKENS_FILE          file of "<name> <sha256-hex>" lines
-// RAMERVER_ADMIN_ALLOW_NONLOOPBACK=1   allow a non-loopback address
-func startAdmin(ctx context.Context, hub *server.Hub) error {
-	addr := os.Getenv("RAMSERVER_ADMIN_ADDR")
-	if addr == "" {
+// Starts the admin API on its own listener if cfg.Addr is set. A token file is needed.
+// The settings behind cfg are documented in package config.
+func startAdmin(ctx context.Context, cfg config.Admin, hub *server.Hub) error {
+	if cfg.Addr == "" {
 		log.Println("Admin API disabled: set RAMSERVER_ADMIN_ADDR to enable")
 		return nil
 	}
-	path := os.Getenv("RAMSERVER_ADMIN_TOKENS_FILE")
-	if path == "" {
+	if cfg.TokensFile == "" {
 		return errors.New("RAMSERVER_ADMIN_TOKENS_FILE is required when RAMSERVER_ADMIN_ADDR is set")
 	}
-	tokens, err := admin.NewTokenStore(path)
+	tokens, err := admin.NewTokenStore(cfg.TokensFile)
 	if err != nil {
 		return err
 	}
-	ln, err := admin.Listen(addr, os.Getenv("RAMSERVER_ADMIN_ALLOW_NONLOOPBACK") == "1")
+	ln, err := admin.Listen(cfg.Addr, cfg.AllowNonLoopback)
 	if err != nil {
 		return err
 	}
@@ -55,13 +51,12 @@ func startAdmin(ctx context.Context, hub *server.Hub) error {
 
 // startCloudAdmin adds the admin HTTP handler to the Cloud Run WebSocket server. It uses no
 // second listener or private port because Cloud Run provides HTTPS for the whole service.
-func startCloudAdmin(hub *server.Hub) (http.Handler, error) {
-	path := os.Getenv("RAMSERVER_ADMIN_TOKENS_FILE")
-	if path == "" {
+func startCloudAdmin(cfg config.Admin, hub *server.Hub) (http.Handler, error) {
+	if cfg.TokensFile == "" {
 		log.Println("Admin API disabled: set RAMSERVER_ADMIN_TOKENS_FILE to enable")
 		return nil, nil
 	}
-	tokens, err := admin.NewTokenStore(path)
+	tokens, err := admin.NewTokenStore(cfg.TokensFile)
 	if err != nil {
 		return nil, err
 	}

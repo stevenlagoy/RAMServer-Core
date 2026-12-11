@@ -7,10 +7,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
-	"time"
 
+	"github.com/stevenlagoy/ramserver-core/server/config"
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/server"
@@ -21,9 +20,13 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/ultimatetictactoe"
 )
 
-const defaultAddr = "127.0.0.1:8080"
-
 func main() {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		log.Fatalf("Invalid configuration:\n%v", err)
+	}
+	logRing = captureLogs(cfg.Admin.LogLines)
+
 	ctx, stop := signal.NotifyContext(
 		context.Background(),
 		syscall.SIGINT,
@@ -31,82 +34,32 @@ func main() {
 	)
 	defer stop()
 
-	games := game.NewRegistry()
-	games.Register("chess", func() game.Game {
-		return &chess.Game{}
-	})
-	games.Register("tictactoe", func() game.Game {
-		return &tictactoe.Game{}
-	})
-	games.Register("gofish", func() game.Game {
-		return &gofish.Game{}
-	})
-	games.Register("ultimate_tictactoe", func() game.Game {
-		return &ultimatetictactoe.Game{}
-	})
+	games := registerGames(cfg.Games)
 
-	if os.Getenv("RAMSERVER_STUB_GAME") != "" {
-		games.Register("stub", func() game.Game {
-			return &StubGame.StubGame{}
-		})
-	}
-
-	var store persistence.Store
-	var closeStore func()
-
-	switch os.Getenv("RAMSERVER_DEPLOYMENT_MODE") {
-	case "cloud":
-		cloudStore := openCloudStore(ctx)
-		store = cloudStore
-		closeStore = func() {
-			cloudStore.Close()
-		}
-
-	case "", "local":
-		localStore := openLocalStore(ctx)
-		store = localStore
-		closeStore = func() {
-			localStore.Close()
-		}
-
-	default:
-		log.Fatalf(
-			"Invalid RAMSERVER_DEPLOYMENT_MODE: %q",
-			os.Getenv("RAMSERVER_DEPLOYMENT_MODE"),
-		)
-	}
+	store, closeStore := openStore(ctx, cfg.Persistence)
 	defer closeStore()
 
 	hub := server.NewHub()
-	cfg := server.DefaultConfig()
-	cfg.Hub = hub
+	serverCfg := server.FromConfig(cfg)
+	serverCfg.Hub = hub
 
+	// Cloud serves the admin API on the main port; local uses its own listener
 	var adminHandler http.Handler
-
-	if os.Getenv("RAMSERVER_DEPLOYMENT_MODE") == "cloud" {
-		var err error
-		adminHandler, err = startCloudAdmin(hub)
+	if cfg.Deployment.Mode == config.ModeCloud {
+		adminHandler, err = startCloudAdmin(cfg.Admin, hub)
 		if err != nil {
 			log.Fatalf("Error starting Cloud Run admin API: %v", err)
 		}
-	} else {
-		if err := startAdmin(ctx, hub); err != nil {
-			log.Fatalf("Error starting local admin API: %v", err)
-		}
+	} else if err := startAdmin(ctx, cfg.Admin, hub); err != nil {
+		log.Fatalf("Error starting local admin API: %v", err)
 	}
 
-	handler := server.NewWebSocketHandler(
-		ctx,
-		cfg,
-		games,
-		adminHandler,
-		store,
-	)
+	handler := server.NewWebSocketHandler(ctx, serverCfg, games, adminHandler, store)
 
 	httpServer := &http.Server{
-		Addr:              serverAddress(),
+		Addr:              cfg.Deployment.Addr,
 		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
+		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
 	}
 
 	go func() {
@@ -125,10 +78,7 @@ func main() {
 	// closing the underlying persistence store.
 	handler.Shutdown()
 
-	shutdownCtx, cancel := context.WithTimeout(
-		context.Background(),
-		10*time.Second,
-	)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.Server.ShutdownTimeout)
 	defer cancel()
 
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
@@ -136,70 +86,41 @@ func main() {
 	}
 }
 
-func serverAddress() string {
-	if os.Getenv("RAMSERVER_DEPLOYMENT_MODE") == "cloud" {
-		port := os.Getenv("PORT")
-		if port == "" {
-			log.Fatal("Cloud deployment requires PORT")
+func registerGames(cfg config.Games) *game.Registry {
+	games := game.NewRegistry()
+	games.Register("chess", func() game.Game { return &chess.Game{} })
+	games.Register("tictactoe", func() game.Game { return &tictactoe.Game{} })
+	games.Register("gofish", func() game.Game { return &gofish.Game{} })
+	games.Register("ultimate_tictactoe", func() game.Game { return &ultimatetictactoe.Game{} })
+	if cfg.StubGame {
+		games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
+	}
+	return games
+}
+
+// Opens the configured match store and returns it with its close function.
+// Any failure here is fatal: the server should not start without its store.
+func openStore(ctx context.Context, cfg config.Persistence) (persistence.Store, func()) {
+	if cfg.Backend == config.BackendFirestore {
+		store, err := persistence.OpenFirestore(ctx, cfg.FirestoreProjectID)
+		if err != nil {
+			log.Fatalf("Failed to initialize Firestore: %v", err)
 		}
-		return ":" + port
+		return store, func() { store.Close() }
 	}
 
-	if addr := os.Getenv("RAMSERVER_ADDR"); addr != "" {
-		return addr
-	}
-
-	if port := os.Getenv("PORT"); port != "" {
-		return ":" + port
-	}
-
-	return defaultAddr
-}
-
-func openCloudStore(ctx context.Context) *persistence.FirestoreStore {
-	if os.Getenv("RAMSERVER_PERSISTENCE_BACKEND") != "firestore" {
-		log.Fatal("Cloud deployment requires RAMSERVER_PERSISTENCE_BACKEND=firestore")
-	}
-
-	projectID := os.Getenv("FIRESTORE_PROJECT_ID")
-	if projectID == "" {
-		projectID = os.Getenv("GOOGLE_CLOUD_PROJECT")
-	}
-
-	store, err := persistence.OpenFirestore(ctx, projectID)
-	if err != nil {
-		log.Fatalf("Failed to initialize Firestore: %v", err)
-	}
-
-	return store
-}
-
-func openLocalStore(ctx context.Context) *persistence.RecoverableStore {
-	dbPath := os.Getenv("RAMSERVER_DB_PATH")
-	if dbPath == "" {
-		dbPath = "data/ramserver.sqlite"
-	}
-
-	sqliteStore, err := persistence.Open(dbPath)
+	sqliteStore, err := persistence.Open(cfg.SQLitePath)
 	if err != nil {
 		log.Fatalf("Failed to initialize SQLite: %v", err)
 	}
+	store := persistence.NewRecoverableStore(sqliteStore, cfg.PendingDir)
 
-	pendingDir := os.Getenv("RAMSERVER_PENDING_DIR")
-	if pendingDir == "" {
-		pendingDir = filepath.Join(filepath.Dir(dbPath), "pending")
-	}
-
-	store := persistence.NewRecoverableStore(sqliteStore, pendingDir)
-
-	recoveryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	recoveryCtx, cancel := context.WithTimeout(ctx, cfg.RecoveryTimeout)
 	defer cancel()
-
 	if err := store.RecoverPending(recoveryCtx); err != nil {
 		log.Printf("Pending match recovery incomplete: %v", err)
 	}
 
-	log.Printf("SQLite database initialized at %s", dbPath)
-
-	return store
+	log.Printf("SQLite database initialized at %s", cfg.SQLitePath)
+	return store, func() { store.Close() }
 }
