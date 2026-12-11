@@ -1,5 +1,7 @@
 # RAMServer-Core
 
+![RAMServer-Core Logo](docs/branding/RAMServer-Core%20Logo.png)
+
 **A reusable, authoritative multiplayer server core for turn-based games.**
 
 RAMServer-Core provides the shared server infrastructure for multiplayer turn-based games. It manages connections and sessions, maintains authoritative game state, validates player actions through game-specific rulesets, and communicates with clients through a language-neutral Protocol Buffers protocol.
