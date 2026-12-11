@@ -166,32 +166,6 @@ go run ./cmd/leanclient -addr wss://ramserver-core.cloud.run/connect -name Alice
 
 For a test session using the optional stub game, start the server with `RAMSERVER_STUB_GAME` set, then enter `play stub` in the client.
 
-## Configuration
-
-RAMServer-Core uses a centralized, typed configuration system. Settings are loaded from environment variables, validated at startup, and passed to the relevant server components.
-
-Configuration is organized by subsystem, including:
-
-- **Transport:** listen address, connection timeouts, heartbeat interval, and outbound queue size.
-- **Connection limits:** maximum concurrent connections and per-IP connection limits.
-- **Sessions:** reconnect grace periods, session timeouts, and query timeouts.
-- **Persistence:** backend selection, SQLite paths, Firestore project, and persistence retry behavior.
-- **Administration:** listener address, token file, access policy, and operational limits.
-- **WebSocket origins:** allowed browser origins and local development access.
-- **Games:** optional ruleset configuration, including the test-only stub game.
-
-The same environment-based configuration is used for local execution, Docker Compose, and Cloud Run. Deployment-specific differences are expressed through configuration values rather than separate server implementations.
-
-To inspect the effective configuration, use:
-
-```sh
-go run ./cmd/ramserver -print-config
-```
-
-Sensitive values are redacted in the displayed configuration.
-
-See [Configuration](docs/CONFIGURATION.md) for the complete setting reference, defaults, and deployment examples.
-
 ## Programs in `server/cmd/`
 
 The repository includes four command-line programs:
