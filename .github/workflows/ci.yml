@@ -47,6 +47,28 @@ jobs:
         with:
           name: server-coverage
           path: server/coverage.out
+      - name: Warn on low test coverage
+        env:
+          COVERAGE_AMOUNT: "80"
+        run: |
+          coverage="$(go tool cover -func=coverage.out | awk '$1 == "total:" {gsub(/%/, "", $3); print $3}')"
+          if [[ -z "$coverage" ]]; then
+            echo "::error::Could not determine coverage total"
+            exit 1
+          fi
+
+          python - "$coverage" "$COVERAGE_AMOUNT" <<'PY'
+          import os
+          import sys
+
+          coverage = float(sys.argv[1])
+          threshold = float(sys.argv[2])
+          if coverage < threshold:
+            message = f"Total test coverage is {coverage:.1f}%, below threshold {threshold:.0f}%."
+            print(f"::warning title=Low test coverage::{message}")
+          else:
+            print(f"Total test coverage is {coverage:.1f}%, above threshold {threshold:.0f}%.")
+          PY
       - name: Run benchmarking
         run: go test ./rulesets/chess -run '^$' -bench '^BenchmarkLegalActions$' -benchmem -count=5 -outputdir=. -cpuprofile=cpu.prof -memprofile=mem.prof
       - name: Upload performance profiles
@@ -111,7 +133,7 @@ jobs:
             sed -n '1,200p' server.log
             exit 1
           fi
-          ./loadtest --target ws://127.0.0.1:8080/connect --clients 2 --duration 30s
+          ./loadtest --target ws://127.0.0.1:8080/connect --clients 4 --duration 30s
       - name: Upload load-test output
         if: always()
         uses: actions/upload-artifact@v4
