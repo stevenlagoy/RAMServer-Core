@@ -2,75 +2,98 @@
 
 **A reusable, authoritative multiplayer server core for turn-based games.**
 
-RAMServer-Core provides the server-side infrastructure for multiplayer turn-based games. It maintains the authoritative game state, validates player actions through a game ruleset, and communicates state updates to clients through a documented, language-neutral protocol.
+RAMServer-Core provides the shared server infrastructure for multiplayer turn-based games. It manages connections and sessions, maintains authoritative game state, validates player actions through game-specific rulesets, and communicates with clients through a language-neutral Protocol Buffers protocol.
 
-Instead of implementing networking, session management, action validation, and synchronization separately for every game, developers can build on the shared server core and implement game-specific rules behind the `game.Game` interface.
+Developers can implement new games behind the public `game.Game` interface without reimplementing networking, session management, action validation, or state synchronization.
 
-> **Release status:** This is the first developer-facing release of RAMServer-Core. The project is intended to grow through subsequent releases, including additional rulesets, client examples, and server capabilities. Consult the release notes and issue tracker for the capabilities included in a particular version.
+**Hosted service:** [https://ramserver-core.cloud.run/](https://ramserver-core.cloud.run/)  
+**Client WebSocket endpoint:** `wss://ramserver-core.cloud.run/connect`
+
+## Documentation
+
+| I want to... | Documentation |
+|---|---|
+| Run or host a server | [Server Operations](docs/SERVER-OPERATORS.md), [Configuration](docs/CONFIGURATION.md), [Persistence](docs/PERSISTENCE.md) |
+| Use the administrator API | [Admin Tools](docs/ADMIN-TOOLS.md) |
+| Build a game ruleset | [Game Development](docs/GAME-DEVELOPMENT.md), [Game Contribution](docs/GAME-CONTRIBUTION.md) |
+| Build a client | [Wire Protocol](docs/PROTOCOL.md), [Message Framing](docs/FRAMING.md), [WebSocket Transport](docs/WEBSOCKET.md), [Client Development](docs/CLIENT-DEVELOPMENT.md) |
+| Propose a client for the project | [Featured Clients](docs/FEATURED-CLIENTS.md) |
+| Contribute to the project | [Contributing](CONTRIBUTING.md), [Security](docs/SECURITY.md), [Code of Conduct](CODE_OF_CONDUCT.md) |
+| Understand the project background | [Project Proposal](docs/PROJECT-PROPOSAL.md), [Requirements Specification](docs/REQUIREMENTS-SPECIFICATION.md), [Team Policies](docs/TEAM-POLICIES.md) |
 
 ## What RAMServer-Core provides
 
-- **Authoritative gameplay:** the server owns the game state and decides whether submitted actions are valid.
-- **Game extensibility:** rulesets implement a common Go interface rather than modifying the networking and session layers.
-- **Language-independent clients:** clients communicate using Protocol Buffers over the documented wire protocol.
-- **Session management:** the core coordinates participants, sessions, matches, turns, and state updates.
-- **A reference implementation:** Chess demonstrates how a game can be implemented against the ruleset interface.
-- **Development and testing support:** StubGame and the lightweight `leanclient` support development and testing.
+- **Authoritative gameplay:** the server validates actions and owns the canonical game state.
+- **Extensible rulesets:** games implement a shared Go interface and provide game-specific action validation and state views.
+- **Language-independent clients:** clients communicate using Protocol Buffers over a documented, versioned protocol.
+- **Session management:** the server coordinates player identity, session membership, readiness, matches, reconnection, and state updates.
+- **Persistent match data:** completed matches and their actions can be stored and retrieved through the configured persistence backend.
+- **Operational controls:** administrators can inspect and manage sessions, connections, logs, and server metrics through a separate authenticated API.
 
-The server validates actions against the current match state. Clients should render the state they receive from the server; they must not be treated as authoritative sources of game state or move legality.
+The server is authoritative. Clients should render the state they receive and treat local predictions only as presentation; they must not assume that a locally calculated action is legal or has been accepted.
 
-## Included components
+## Architecture
 
-| Component                | Purpose                                   |
-|--------------------------|-------------------------------------------|
-| `server/`                | Go server module and game API             |
-| `server/rulesets/chess/` | Chess ruleset                             |
-| `server/rulesets/stub/`  | Stub ruleset for testing and examples     |
-| `proto/`                 | Source Protocol Buffers definitions       |
-| `docs/protocol.md`       | Client-facing wire protocol specification |
-| `server/cmd/leanclient/` | Lightweight command-line test client      |
+A client connects and authenticates, joins a game session, and exchanges requests with the server. The server associates each connection with an identity, checks membership and turn constraints, and delegates game-specific validation and state transitions to the selected ruleset. It then sends each participant the state view that the ruleset permits that participant to see.
 
-The set of included games and clients may change between releases. See [Featured Clients](docs/FEATURED-CLIENTS.md) for the maintained client examples.
+The public game extension point is `server/game.Game`. Client implementations use the separate wire protocol and do not need to be written in Go.
 
-## Architecture at a glance
+The server supports WebSocket connections for its HTTP-based service and an optional raw TCP listener through the embeddable server facade. Both transports use the same application protocol and message framing.
 
-A client connects to the server and exchanges protocol messages. The server associates the connection with a server-issued identity, checks session membership and turn constraints, and delegates game-specific validation and state transitions to the selected ruleset. The server then sends each participant the view of the state that the ruleset permits that participant to see.
+See the [architecture diagrams](docs/diagrams/01_architecture_components.puml) for a visual overview.
 
-The public game extension point is `server/game.Game`. The protocol is a separate interface used by clients. A ruleset implementation and a client implementation are therefore different contributions with different review requirements.
+## Included games
+
+The server registers the following rulesets:
+
+| Game ID | Description | Ruleset documentation |
+|---|---|---|
+| `chess` | Standard chess | [Chess](server/rulesets/chess/README.md) |
+| `tictactoe` | Standard 3×3 tic-tac-toe | [Tic-tac-toe](server/rulesets/tictactoe/README.md) |
+| `gofish` | Go Fish card game | [Go Fish](server/rulesets/gofish/README.md) |
+| `ultimate_tictactoe` | Ultimate tic-tac-toe | [Ultimate Tic-tac-toe](server/rulesets/ultimatetictactoe/README.md) |
+| `stub` | Test ruleset for development and protocol testing | Enabled with `RAMSERVER_STUB_GAME` |
+
+Each ruleset defines its own player roles, start conditions, action encoding, state representation, validation, and match-ending behavior. See the corresponding ruleset README when implementing a client or contributing a game.
+
+## Hosted server
+
+The project-hosted service is available at:
+
+| Service | Address |
+|---|---|
+| Website and health check | [https://ramserver-core.cloud.run/](https://ramserver-core.cloud.run/) |
+| Gameplay WebSocket | `wss://ramserver-core.cloud.run/connect` |
+| Administrator API | `https://ramserver-core.cloud.run/v1/` |
+
+Clients should use the WebSocket endpoint for gameplay. The root HTTP endpoint returns a health response and can be used to check whether the service is responding.
+
+See [WebSocket Transport](docs/WEBSOCKET.md) for connection, origin, and framing details.
 
 ## Quick start
 
+The server can run through Docker Compose or directly with Go. Both methods use the same HTTP and WebSocket service and the same configuration system.
+
 ### Prerequisites
 
-- Go 1.24 or later
-- Docker Desktop (for containerized local operation)
-- Git
-- [Buf](https://buf.build/) (only needed to regenerate Protocol Buffers code)
+**Docker**
 
-Install Buf with Go:
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Docker Compose.
 
-```sh
-go install github.com/bufbuild/buf/cmd/buf@latest
-```
+**Native Go**
 
-Ensure `$(go env GOPATH)/bin` (or `%USERPROFILE%\go\bin` on Windows) is on your `PATH`.
+- [Go 1.24 or later](https://go.dev/doc/install) ([downloads](https://go.dev/dl/)).
+- Git.
+- [Buf](https://buf.build/) for regenerating Protocol Buffers code.
 
-### Clone the repository
+### 1. Clone the repository
 
 ```sh
 git clone https://github.com/stevenlagoy/ramserver-core.git
-cd RAMServer-Core
+cd ramserver-core
 ```
 
-### Generate Protocol Buffers code
-
-Generated protobuf code is not committed. Generate it after cloning and after changing files under `proto/`:
-
-```sh
-buf generate
-```
-
-### Run with Docker
+### 2. Start with Docker Compose
 
 From the repository root:
 
@@ -78,103 +101,190 @@ From the repository root:
 docker compose up --build
 ```
 
-The server listens on `localhost:8080`. Stop it with `Ctrl+C` and remove the container with `docker compose down`.
+The server is available locally at:
 
-### 4. Run the server without Docker (faster iteration)
+- HTTP health endpoint: `http://127.0.0.1:8080/`
+- Gameplay WebSocket: `ws://127.0.0.1:8080/connect`
 
-**Linux / macOS (bash)**
-```bash
-cd server
-go run ./cmd/ramserver --addr :8080
+Stop the server with `Ctrl+C`. To stop and remove the Compose containers:
+
+```sh
+docker compose down
 ```
 
-The local server listens on the configured address and port. Check the Compose configuration and [Server Operations](docs/SERVER-OPERATIONS.md) rather than assuming the development port is the same as a hosted deployment.
+Docker Compose is the simplest way to run the server without installing the Go toolchain.
 
-### Run natively
+### 3. Or run natively with Go
+
+Native execution is useful when developing the server. It allows you to rebuild quickly, use Go debugging tools directly, run tests, and launch the other server programs against your local instance.
+
+From the repository root:
 
 ```sh
 cd server
-go run .\cmd\ramserver --addr :8080
+go run ./cmd/ramserver
 ```
 
-On Windows Command Prompt:
+The default local address is `127.0.0.1:8080`. Configure the listening address through the environment:
 
-```bat
-cd server
-go run .\cmd\ramserver
+Linux or macOS:
+
+```sh
+RAMSERVER_ADDR=127.0.0.1:8080 go run ./cmd/ramserver
 ```
 
-### Run tests
+Windows PowerShell:
+
+```powershell
+$env:RAMSERVER_ADDR = "127.0.0.1:8080"
+go run ./cmd/ramserver
+```
+
+The local gameplay endpoint is:
+
+```text
+ws://127.0.0.1:8080/connect
+```
+
+Browser-based clients can connect from localhost development servers on any local development port. The server's origin policy permits local development origins without requiring an individual allowlist entry for each client. For deployed clients, configure the server's allowed origins through its configuration.
+
+### 4. Connect a client
+
+The included `leanclient` supports raw TCP addresses and WebSocket URLs. Use WebSocket to exercise the same transport used by the hosted service.
+
+From the `server/` directory:
+
+```sh
+go run ./cmd/leanclient -addr ws://127.0.0.1:8080/connect -name Alice
+```
+
+To connect to the hosted server:
+
+```sh
+go run ./cmd/leanclient -addr wss://ramserver-core.cloud.run/connect -name Alice
+```
+
+For a test session using the optional stub game, start the server with `RAMSERVER_STUB_GAME` set, then enter `play stub` in the client.
+
+## Configuration
+
+RAMServer-Core uses a centralized, typed configuration system. Settings are loaded from environment variables, validated at startup, and passed to the relevant server components.
+
+Configuration is organized by subsystem, including:
+
+- **Transport:** listen address, connection timeouts, heartbeat interval, and outbound queue size.
+- **Connection limits:** maximum concurrent connections and per-IP connection limits.
+- **Sessions:** reconnect grace periods, session timeouts, and query timeouts.
+- **Persistence:** backend selection, SQLite paths, Firestore project, and persistence retry behavior.
+- **Administration:** listener address, token file, access policy, and operational limits.
+- **WebSocket origins:** allowed browser origins and local development access.
+- **Games:** optional ruleset configuration, including the test-only stub game.
+
+The same environment-based configuration is used for local execution, Docker Compose, and Cloud Run. Deployment-specific differences are expressed through configuration values rather than separate server implementations.
+
+To inspect the effective configuration, use:
+
+```sh
+go run ./cmd/ramserver -print-config
+```
+
+Sensitive values are redacted in the displayed configuration.
+
+See [Configuration](docs/CONFIGURATION.md) for the complete setting reference, defaults, and deployment examples.
+
+## Programs in `server/cmd/`
+
+The repository includes four command-line programs:
+
+| Program | Purpose |
+|---|---|
+| `ramserver` | Runs the HTTP and WebSocket game server. |
+| `ramadmin` | Connects to the authenticated administrator API to inspect and manage sessions, connections, logs, and metrics. |
+| `leanclient` | Interactive manual-testing client for connecting, authenticating, joining sessions, and sending protocol messages. |
+| `loadtest` | Runs a bounded WebSocket load test against a local server and writes a JSON results report. |
+
+Run a program from the `server/` directory with `go run ./cmd/<program>`. Each program provides its own help output where applicable.
+
+## Embedding the server
+
+External developers can embed RAMServer-Core in their own Go applications through the public `server/ramserver` package.
+
+The facade exposes the server configuration, game registry integration, persistence setup, HTTP/WebSocket handler, and raw TCP serving interface. Applications can register their own rulesets and use the same server internals as the standalone executable.
+
+See [Server Development](server/README.md) for package organization and embedding examples.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `server/` | Go server module, public game API, rulesets, internal packages, and command-line programs |
+| `proto/` | Protocol Buffer source definitions |
+| `docs/` | Protocol, transport, development, operations, and project documentation |
+| `scripts/` | Development and multi-client helper scripts |
+| `clients/` | Client implementations maintained separately from the server module |
+
+## Development scripts
+
+The repository includes equivalent development scripts for Bash and PowerShell.
+
+From the repository root:
+
+| Command | Purpose |
+|---|---|
+| `scripts/dev.sh generate` / `scripts/dev.ps1 generate` | Regenerate Protocol Buffers code with Buf |
+| `scripts/dev.sh lint` / `scripts/dev.ps1 lint` | Run Buf lint and `go vet` |
+| `scripts/dev.sh test` / `scripts/dev.ps1 test` | Run Go tests with the race detector |
+| `scripts/dev.sh build` / `scripts/dev.ps1 build` | Build the Go packages |
+| `scripts/dev.sh up` / `scripts/dev.ps1 up` | Build and start Docker Compose |
+| `scripts/dev.sh down` / `scripts/dev.ps1 down` | Stop Docker Compose |
+
+For multi-client testing, `scripts/leanclients.sh`, `scripts/leanclients.ps1`, and `scripts/leanclients.bat` launch multiple `leanclient` instances. The Bash script uses `tmux`.
+
+## Tests and Protocol Buffers
+
+Run the complete Go test suite from the repository root:
 
 ```sh
 cd server
 go test -race ./...
 ```
 
-See [Contributing](CONTRIBUTING.md) for the expected checks before submitting changes.
+Run Buf lint from the repository root:
 
-## Using RAMServer-Core
+```sh
+buf lint
+```
 
-Choose the workflow that matches what you want to build:
+Regenerate Protocol Buffers code after changing files under `proto/`:
 
-The local TCP server creates an embedded SQLite database automatically when it
-starts. No separate database server or manual schema installation is needed.
-When launched from `server/`, the default file is `data/ramserver.sqlite`;
-completed matches and their actions are stored there. Pending recovery records
-are kept in `data/pending/` by default.
+```sh
+buf generate
+```
 
-See the [SQLite persistence guide](docs/persistence.md) for configuration,
-queries, Docker volume testing, failure recovery, and Firestore-backed Cloud Run deployment.
+Generated code is kept in the server module and client-specific generated-code locations defined by the schema.
 
-## SQLite match persistence
+## Persistence
 
-The local TCP server creates an embedded SQLite database automatically when it
-starts. No separate database server or manual schema installation is needed.
-When launched from `server/`, the default file is `data/ramserver.sqlite`;
-completed matches and their actions are stored there. Pending recovery records
-are kept in `data/pending/` by default.
+RAMServer-Core supports persistent match history and recovery of pending matches. Local deployments use SQLite, while the hosted deployment uses Firestore. The persistence layer is shared by the server's transports and rulesets.
 
-See the [SQLite persistence guide](docs/persistence.md) for configuration,
-queries, Docker volume testing, failure recovery, and Firestore-backed Cloud Run deployment.
-
-## Convenience scripts
-
-- **Operate your own server:** fork the repository, maintain your own deployment, and review [Server Operations](docs/SERVER-OPERATIONS.md).
-- **Add a game to your own fork:** implement `game.Game` and register the ruleset in your server executable. Start with [Game Development](docs/GAME-DEVELOPMENT.md).
-- **Propose a game for the official repository or hosted service:** follow [Game Contribution](docs/GAME-CONTRIBUTION.md). Official acceptance is subject to maintainer review.
-- **Build a client:** implement the wire protocol described in [Protocol](docs/protocol.md). Use [Client Development](docs/CLIENT-DEVELOPMENT.md) for the client repository conventions.
-- **Propose a core feature or report a bug:** use the GitHub issue templates and read [Contributing](CONTRIBUTING.md).
-
-## Documentation
-
-| Document                                         | Description                                                          |
-|--------------------------------------------------|----------------------------------------------------------------------|
-| [Contributing](CONTRIBUTING.md)                  | Issues, pull requests, review, and contribution standards            |
-| [Server Operations](docs/SERVER-OPERATIONS.md)   | Forking, configuring, deploying, and operating an independent server |
-| [Game Development](docs/GAME-DEVELOPMENT.md)     | Implementing and registering a ruleset                               |
-| [Game Contribution](docs/GAME-CONTRIBUTION.md)   | Submitting a ruleset to the official project                         |
-| [Client Development](docs/CLIENT-DEVELOPMENT.md) | Implementing clients and following the client repository pattern     |
-| [Featured Clients](docs/FEATURED-CLIENTS.md)     | Criteria and process for official example clients                    |
-| [Wire Protocol](docs/protocol.md)                | Protocol messages, framing, and client/server behavior               |
-| [Security](docs/SECURITY.md)                     | Security boundaries and vulnerability reporting                      |
-| [Team Policies](docs/TEAM-POLICIES.md)           | Internal team working agreements                                     |
-
-## Project status and roadmap
-
-RAMServer-Core is designed to support additional turn-based games and independently implemented clients. The initial release establishes the reusable server core, its ruleset interface, the protocol, and reference implementations. Future releases may add more games, client examples, operational capabilities, and protocol improvements.
-
-A feature being discussed or present on an unreleased branch should not be assumed to be part of the current release. Check the [GitHub releases](https://github.com/stevenlagoy/ramserver-core/releases), repository tags, and issue tracker for current status.
+See [Persistence](docs/PERSISTENCE.md) and [Configuration](docs/CONFIGURATION.md) for backend setup, storage paths, recovery behavior, and deployment configuration.
 
 ## Contributing
 
-Contributions are welcome through the project's documented review process. Open an issue before beginning substantial work. New rulesets and client examples have dedicated submission requirements; see [Contributing](CONTRIBUTING.md).
+Contributions are welcome through the project's issue and pull-request process. Open an issue before beginning substantial work, especially for changes to the protocol, server architecture, or public APIs.
 
-## Project identity and attribution
+- New rulesets have dedicated [game contribution requirements](docs/GAME-CONTRIBUTION.md).
+- Client implementations follow the [client development guide](docs/CLIENT-DEVELOPMENT.md).
+- Security issues should be reported according to [Security](docs/SECURITY.md).
 
-RAMServer-Core is the project name and brand. Forks and derivative projects must identify their own maintainers and deployments clearly and must not imply that they are operated, endorsed, or supported by the RAMServer maintainers. Please retain existing RAMServer attribution and branding assets when redistributing project materials, subject to the repository's license and any applicable asset-specific terms.
+See [Contributing](CONTRIBUTING.md) for the review process and expected checks.
 
-See [Server Operations](docs/SERVER-OPERATIONS.md) for the expected attribution and responsibility boundaries.
+## License, notices, and branding
 
-## License
+RAMServer-Core is distributed under the [Apache License, Version 2.0](LICENSE).
 
-The applicable license and third-party notices are provided in [LICENSE](LICENSE) and any accompanying notices. If no license file is present in a particular distribution, do not assume that the source code is licensed for unrestricted reuse. The project maintainers should select and publish an explicit license before announcing the release.
+When redistributing the project or derivative works, comply with the license requirements, including providing a copy of the license, retaining applicable copyright and attribution notices, and marking modified files with notices describing changes. Applicable notices in `NOTICE` must also be retained.
+
+Third-party dependency notices are collected in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The project name and logos are separate from the source-code license. Apache 2.0 does not grant general permission to use project trademarks or imply endorsement. See [Branding](docs/branding/README.md) for the project name and logo usage terms.
