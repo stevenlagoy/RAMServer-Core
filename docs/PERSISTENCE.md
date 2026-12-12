@@ -1,19 +1,22 @@
-# SQLite match persistence
+# Match Persistence
 
-RAMServer's **local TCP mode** stores terminated matches in an embedded SQLite
-file using the pure-Go `modernc.org/sqlite` driver. No separate SQLite server,
-credentials, or manual schema setup are required. Starting the TCP server
-creates the database as needed and applies its schema migration.
+RAMServer persists terminated match records using either an embedded SQLite database or Google Cloud Firestore. The persistence backend is selected through server configuration.
 
-**Cloud deployment:** local TCP and Docker Compose continue using SQLite.
-When `PORT` is set, the HTTP/WebSocket service instead uses Google Cloud
-Firestore for durable match records; this must be explicitly configured with
-`RAMSERVER_PERSISTENCE_BACKEND=firestore` and `FIRESTORE_PROJECT_ID`. Cloud
-Run's local disk is temporary and cannot safely host the shared SQLite file.
+- **SQLite** is the default for local development and Docker Compose deployments.
+- **Firestore** is used for Cloud Run deployments.
+- Both backends implement the same persistence store interface.
 
-## Quick start (local TCP)
+Persistence covers completed or otherwise terminated matches. It does not provide durable storage for live sessions or unfinished game state.
 
-With Go 1.24+ and generated protobuf code available, from the repository root:
+For the complete list of environment variables, defaults, and deployment settings, see [Configuration](CONFIGURATION.md).
+
+## Local SQLite
+
+RAMServer uses the pure-Go `modernc.org/sqlite` driver. No separate database server, credentials, or manual schema setup are required. The server creates the database and applies schema migrations when it starts.
+
+### Quick start
+
+With Go 1.24+ and generated protobuf code available, run from the repository root:
 
 ```sh
 buf generate
@@ -21,37 +24,44 @@ cd server
 go run ./cmd/ramserver
 ```
 
-`buf generate` runs from the repository root and is required on a fresh checkout
-because generated protobuf code is not committed. The default TCP listen
-address is `127.0.0.1:8080` (not a database port). When running from
-`server/`, the default SQLite file is `data/ramserver.sqlite`; match rows
-appear only once a supported terminal match has been saved.
+The default listen address is `127.0.0.1:8080`. The default SQLite database path is `data/ramserver.sqlite`, relative to the server process's working directory.
 
-Paths can be configured with environment variables:
+A match record is written when a match terminates and persistence is enabled.
 
-| Variable | Default in local TCP mode | Meaning |
+### SQLite configuration
+
+| Variable | Default | Meaning |
 | --- | --- | --- |
-| `RAMSERVER_DB_PATH` | `data/ramserver.sqlite` | SQLite file |
-| `RAMSERVER_PENDING_DIR` | `data/pending` | Disk-backed match recovery files |
-| `RAMSERVER_ADDR` | `127.0.0.1:8080` | TCP listen address |
+| `RAMSERVER_PERSISTENCE_BACKEND` | `sqlite` | Selects the persistence backend. |
+| `RAMSERVER_DB_PATH` | `data/ramserver.sqlite` | SQLite database file. |
+| `RAMSERVER_PENDING_DIR` | `pending/` next to the database file | Disk-backed recovery files for pending match records. |
 
-`RAMSERVER_PENDING_DIR` actually defaults to a `pending/` directory **next to**
-the configured DB file, so moving `RAMSERVER_DB_PATH` moves the default pending
-directory too. Relative paths resolve from the server process's **working
-directory**. Ensure both paths are writable and survive restarts.
+`RAMSERVER_PENDING_DIR` defaults to a directory next to the configured database file. Changing `RAMSERVER_DB_PATH` therefore also changes the default pending directory.
 
-## Database layout and inspection
+Relative paths resolve from the server process's working directory. Ensure both locations are writable and stored on durable storage.
 
-The key tables are `client`, `session`, `match`, `match_participant`, and
-`action_log`; `schema_migration` tracks applied migrations. `match` rows have
-an ID unique across the database and a `(session_id, match_number)` pair
-unique within a session. `match_participant` associates players with matches;
-`action_log` retains recorded actions with sequence, outcome, payload,
-timestamp, and state version. A nullable `seed` column is prepared for future
-ruleset integration but seeds are not yet supplied automatically.
+### Database layout
 
-Open `server/data/ramserver.sqlite` with DB Browser for SQLite or `sqlite3`,
-when using the default local path. Example queries:
+The principal tables are:
+
+- `client`
+- `session`
+- `match`
+- `match_participant`
+- `action_log`
+- `schema_migration`
+
+The `match` table stores completed match metadata, including its database ID, session ID, match number, game ID, action count, termination reason, draw status, and timestamps.
+
+`match_participant` associates players with matches and records participant information. `action_log` stores recorded actions, including sequence, client ID, outcome, payload, timestamp, and state version.
+
+The schema includes a nullable `seed` column, but the current session persistence path does not populate it. Match seeds are retained in in-memory session history and included in client-facing `MatchResult` messages; they are not currently stored in SQLite or Firestore match records.
+
+### Inspecting SQLite
+
+With the default path, open `server/data/ramserver.sqlite` using DB Browser for SQLite or the `sqlite3` command-line tool.
+
+Example queries:
 
 ```sql
 SELECT match_id, session_id, match_number, game_id,
@@ -66,40 +76,35 @@ WHERE match_id = 1
 ORDER BY seq;
 ```
 
-The text conversion is convenient for UCI chess moves. Payloads from other
-games may be binary and not human-readable. Only actions recorded by the
-session's match-action pipeline are included; early request-validation
-rejections may not appear in `action_log`.
+The payload conversion is useful for text-based actions. Binary payloads from other games may not be human-readable.
 
-## Transactional saving, retries, and recovery
+The action log records actions that reach the session's match-action pipeline. Requests rejected before that point may not appear in the log.
 
-A session collects participants and actions while the game is active. On a
-supported match termination, it builds a `MatchRecord`. The recoverable store:
+## Transactional saving and recovery
 
-1. Writes a JSON recovery file to the pending directory, syncs it, then
-   publishes it via same-directory rename.
-2. Attempts one SQLite transaction for the match, participants, and actions.
-3. Retries SQLite `BUSY` / `LOCKED` errors with bounded delays and the caller's
-   deadline. Identical repeated saves are idempotent; conflicting data is not.
-4. Deletes the recovery file only after SQLite confirms success. If saving
-   fails, the file is retained and logged.
+When a match terminates, the session constructs a `MatchRecord` containing its metadata, participants, and recorded actions.
 
-On startup, the TCP server tries to recover pending records before it begins
-accepting connections. Incomplete recovery is logged and startup continues;
-there is no periodic retry worker. Pending files are **not** backups and
-should not be deleted until their successful recovery is confirmed. Full
-crash/power-loss immunity is not guaranteed, nor is restoration of matches that
-were still in progress when the process stopped.
+The local recoverable store follows this process:
 
-Historical match records are not currently deleted automatically. The database
-supports retrieving a saved match by ID from Go, but client-facing lookup and
-replay of persisted match history remain separate work. Forfeit and disconnect
-policy belong to session/ruleset logic; not every possible abnormal termination
-is currently connected to persistence.
+1. Writes a JSON recovery file to the pending directory.
+2. Syncs the file and publishes it using a same-directory rename.
+3. Attempts to save the match, participants, and actions in one SQLite transaction.
+4. Retries SQLite `BUSY` and `LOCKED` errors with bounded delays and the caller's deadline.
+5. Deletes the recovery file only after SQLite confirms the save.
 
-## Local Docker Compose
+Identical repeated saves are idempotent; conflicting records are not accepted.
 
-Run from the **repository root**:
+On startup, the server attempts to recover pending records before accepting connections. Incomplete recovery is logged, but startup continues. There is no periodic retry worker.
+
+Pending files are recovery records, not backups. Do not delete them until successful recovery has been confirmed.
+
+This mechanism improves recovery from interrupted writes, but does not guarantee immunity to every crash or power-loss scenario. It also does not restore matches that were still in progress when the process stopped.
+
+## Docker Compose
+
+The repository's Docker Compose configuration uses SQLite and mounts the database and pending directory in the named `ramserver-data` volume.
+
+Run from the repository root:
 
 ```sh
 docker compose up --build -d
@@ -107,129 +112,159 @@ docker compose logs --tail=80 server
 docker compose exec server sh -c 'id; ls -ld /app/data; test -w /app/data && echo writable'
 ```
 
-Compose maps host port **8080** to container port **8080** and sets
-`RAMSERVER_ADDR=:8080`. The named volume `ramserver-data` mounts at `/app/data`.
-Compose explicitly sets `RAMSERVER_DB_PATH=/app/data/ramserver.sqlite` and
-`RAMSERVER_PENDING_DIR=/app/data/pending` by default; both are retained in the
-same volume. Set these via environment overrides only if the replacement paths
-also use durable, writable storage.
+The service listens on container port `8080`, with `RAMSERVER_ADDR=:8080`. The volume mounts at `/app/data`; the default database and pending paths are:
 
-The image uses a non-root `ramserver` user (UID 10001). Its Dockerfile prepares
-`/app/data` as writable for **new** named volumes, but previously created
-volumes may have different ownership and must be checked. To verify persistence,
-finish a match, confirm it is in SQLite, restart the container **without
-removing the named volume**, and confirm that the **same record** still exists:
+```text
+/app/data/ramserver.sqlite
+/app/data/pending
+```
+
+The image runs as the non-root `ramserver` user (UID 10001). New named volumes are prepared with writable permissions, but previously created volumes may have different ownership. Verify permissions when migrating or reusing a volume.
+
+To verify persistence:
+
+1. Complete a match.
+2. Confirm its record exists in SQLite.
+3. Restart the server without removing the named volume.
+4. Confirm the same record remains.
 
 ```sh
 docker compose restart server
 docker compose cp server:/app/data/ramserver.sqlite ./verify.sqlite
 ```
 
-Open `verify.sqlite` in a SQLite viewer and query `"match"`. For a consistent
-snapshot of an actively written database, prefer SQLite's backup API rather
-than relying on a live file copy. Avoid `docker compose down -v`: `-v` deletes
-named volumes and their databases. The repository's test clients and automated
-smoke tests can create a completed chess match before this check.
+Inspect `verify.sqlite` with a SQLite viewer. For a consistent snapshot of an actively written database, prefer SQLite's backup API over a live file copy.
 
-## Google Cloud Run persistence (Firestore)
+Avoid `docker compose down -v` when you want to preserve the database. The `-v` option removes named volumes.
 
-Cloud Run uses the **same `persistence.Store` interface** as the local SQLite
-implementation. It writes one Firestore document per completed match into
-`ramserver_matches` and stores a separate `ramserver_sessions` identity record.
-Each match document contains an encoded `MatchRecord` (including participants,
-actions, timestamps, and state versions). Firestore transactions preserve
-unique `(session_id, match_number)` semantics: identical retries succeed and
-conflicting duplicates fail. Match IDs on this backend are deterministic,
-positive 63-bit identifiers, **not** sequential SQLite autoincrement IDs.
+## Google Cloud Run and Firestore
 
-**Data limitations:** Firestore documents are limited to 1 MiB. This adapter
-caps serialized match records at 800 KiB to reserve overhead. Larger histories
-will require moving actions into subcollections or Cloud Storage. Firestore
-stores terminated matches, **not live game sessions**. `GetMatch` works through
-the Go interface; persisted match history is not yet exposed via the client
-protocol. SQLite records from local development are not copied to Firestore.
+Cloud Run uses Google Cloud Firestore for durable match records. The Firestore adapter implements the same persistence store interface as SQLite.
 
-### One-time Google Cloud setup
+The backend is configured with:
 
-Use the existing Google Cloud project in the repository's `cloudbuild.yaml`.
-The project currently deploys `ramserver-core` in `us-east5`. You need the
-Google Cloud SDK and permission to create a Firestore database and assign IAM
-roles. The `(default)` database must be Firestore **Native mode**.
+| Variable | Purpose |
+| --- | --- |
+| `RAMSERVER_PERSISTENCE_BACKEND=firestore` | Selects Firestore. |
+| `FIRESTORE_PROJECT_ID` | Identifies the Google Cloud project. |
+
+The Firestore adapter writes:
+
+- Match documents to `ramserver_matches`.
+- Session identity records to `ramserver_sessions`.
+
+Each match document contains an encoded `MatchRecord`, including participants, actions, timestamps, and state versions.
+
+Firestore transactions preserve unique `(session_id, match_number)` semantics. Identical retries succeed; conflicting duplicates fail. Match IDs on this backend are deterministic positive 63-bit identifiers, rather than SQLite autoincrement IDs.
+
+### Deployment requirements
+
+The `(default)` Firestore database must use Native mode. The Cloud Run service account needs appropriate Firestore permissions, such as `roles/datastore.user`.
+
+Enable the Firestore API if necessary:
 
 ```sh
 gcloud services enable firestore.googleapis.com --project=ramserver-core
-# Check whether a Firestore database already exists before creating one.
+```
+
+Check whether a database already exists:
+
+```sh
 gcloud firestore databases list --project=ramserver-core
+```
+
+Create the default database only if it does not already exist:
+
+```sh
 gcloud firestore databases create --project=ramserver-core \
-  --database='(default)' --location=us-east5 --type=firestore-native --edition=standard
+  --database='(default)' --location=us-east5 \
+  --type=firestore-native --edition=standard
 ```
 
-The create command is required **only if the default database does not exist**.
-Choose the location intentionally; changing a database location afterward is
-not trivial. Google Cloud billing and quotas apply. Firestore offers a free
-daily allowance for eligible standard databases, but usage beyond it is billed.
+Choose the database location carefully; changing it later is not trivial.
 
-Create a dedicated service account and grant it least-privilege access to
-Firestore. Do not ship service account key files in the container.
+Use a dedicated service account with least-privilege access. Do not package service-account key files in the container. Cloud Run's attached service account provides credentials to the Firestore SDK.
+
+The deployment configuration must set the Firestore backend and project ID. See [Configuration](CONFIGURATION.md) and the repository's Cloud Build configuration for the deployed environment.
+
+### Instance limitations
+
+Firestore makes completed match records durable across Cloud Run instances. It does not make active sessions shared between instances or revisions.
+
+The current server keeps lobby and active match state in process memory. The hosted deployment therefore uses a maximum of one instance. Increasing the instance count without shared session state would allow clients connected to different instances to observe different session state.
+
+### Firestore limitations and retries
+
+Firestore documents are limited to 1 MiB. The adapter caps serialized match records at 800 KiB to reserve room for document overhead. Larger records require a different storage layout, such as action subcollections or Cloud Storage.
+
+Unlike local SQLite, Cloud Run does not have a durable local pending-record directory. The Firestore adapter relies on remote transactional writes, the SDK's transaction conflict retries, and additional bounded retries for transient gRPC failures:
+
+- `UNAVAILABLE`
+- `DEADLINE_EXCEEDED`
+- `ABORTED`
+
+Permanent failures, such as `PERMISSION_DENIED`, are not retried.
+
+If all attempts fail, the session logs the persistence error but still finishes the match. The record may be lost if the instance stops. These retries improve availability; they do not guarantee durability during a prolonged outage. Stronger delivery guarantees require a separate durable queue or journal.
+
+## Match history and random seeds
+
+RAMServer maintains two distinct forms of match information.
+
+### In-memory session history
+
+While a session exists, it retains completed match results in memory. This history includes:
+
+- Match result and termination reason.
+- Turn count.
+- Random seed.
+- Original roster order and roles.
+- Accepted actions.
+
+The `MatchHistoryRequest` protocol operation retrieves this session history. The seed is also included in the client-facing `MatchResult` message when a match ends.
+
+This history is not durable. It disappears when the session is removed or the server process stops.
+
+### Persisted match records
+
+SQLite and Firestore store terminated match records, including participant and action information. The current persistence path does not store the match seed.
+
+Although the database schema contains a nullable seed column, it is not currently populated by session persistence.
+
+Persisted records can be retrieved by match ID through the Go persistence interface. Client-facing history lookup and replay of persisted records are not currently provided by the protocol.
+
+Local SQLite records are not automatically copied to Firestore.
+
+## Development with the Firestore emulator
+
+The Firestore emulator can test the cloud adapter without modifying production data.
+
+Start the emulator in another terminal:
 
 ```sh
-gcloud iam service-accounts create ramserver-persistence --project=ramserver-core \
-  --display-name='RAMServer Firestore access'
-gcloud projects add-iam-policy-binding ramserver-core \
-  --member='serviceAccount:ramserver-persistence@ramserver-core.iam.gserviceaccount.com' \
-  --role='roles/datastore.user'
-gcloud run services update ramserver-core --region=us-east5 \
-  --service-account=ramserver-persistence@ramserver-core.iam.gserviceaccount.com \
-  --max-instances=1 \
-  --update-env-vars=RAMSERVER_PERSISTENCE_BACKEND=firestore,FIRESTORE_PROJECT_ID=ramserver-core
-```
-
-`cloudbuild.yaml` also configures the Firestore backend environment variables
-and a maximum of one instance for each deployment. The one-instance limit is
-necessary **for now** because the server keeps active lobby and game state
-in each process. Firestore makes completed matches durable but does not make
-live sessions shared across instances or revisions.
-
-To verify, deploy the updated image, connect two real WebSocket clients to
-`wss://<cloud-run-service-url>/connect`, complete a match, then inspect
-Firestore's `ramserver_matches` collection. Deploy or restart the service and
-confirm the same match document still exists. Also test an unfinished match
-interrupted by an orderly shutdown; Cloud Run can terminate abruptly, so
-an in-flight match cannot be guaranteed durable unless the save completes.
-
-**Failure-recovery difference:** local SQLite uses a *durable pending-record
-directory* and disk-backed replay. Cloud Run does not have persistent local
-storage, so the Firestore adapter relies on remote transactional writes,
-the SDK's built-in transaction conflict retries, and three additional bounded
-retries for transient gRPC failures (UNAVAILABLE, DEADLINE_EXCEEDED, ABORTED).
-Permanent failures such as PERMISSION_DENIED are not retried. It does **not**
-have the local disk-based pending-write recovery guarantee. When all attempts
-fail, the session logs the error but still finishes the match; the record may
-be lost if the Cloud Run instance stops. These retries improve availability,
-**not guaranteed durability** during a prolonged outage. Stronger delivery
-requires a separate durable queue or journal.
-
-### Development with the Firestore emulator
-
-A local Firestore emulator can test the cloud adapter without affecting
-production data:
-
-```sh
-# Start the emulator in another terminal (requires gcloud emulator setup).
 gcloud emulators firestore start --host-port=127.0.0.1:8085
-# From server/, after `buf generate` and `go mod tidy`:
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 go test ./internal/persistence -run '^TestFirestoreEmulatorRoundTrip$' -count=1 -v
 ```
 
-Regular local Docker Compose should remain on SQLite. Cloud Run's automatic
-service account credentials are used by the Go Firestore SDK; no database
-password or separate connection string is required.
+Then, from the `server/` directory, run:
 
-## Operations and remaining limitations
+```sh
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 \
+  go test ./internal/persistence \
+  -run '^TestFirestoreEmulatorRoundTrip$' -count=1 -v
+```
 
-Keep local SQLite databases and recovery directories backed up using a
-consistent strategy; SQLite's backup API is preferable for online backups.
-Monitor startup logs for unrecovered local files, monitor Firestore quota and
-write failures in cloud logs, and plan retention explicitly. Do not attempt to
-mount Google Cloud Storage FUSE and point SQLite at it: that mount does not
-provide the locking and patching semantics expected by SQLite.
+The emulator must be running, and the generated protobuf code and Go dependencies must be available.
+
+Regular local development and Docker Compose should continue to use SQLite unless you specifically need to test Firestore behavior.
+
+## Operational guidance
+
+- Back up SQLite databases and pending recovery directories together.
+- Prefer SQLite's backup API for online backups.
+- Verify that database and pending-directory paths are writable and durable.
+- Monitor startup logs for pending records that could not be recovered.
+- Monitor Firestore quota, transaction failures, and write errors in Cloud Run logs.
+- Define a retention policy for completed match records.
+- Do not point SQLite at a Cloud Storage FUSE mount. It does not provide the locking and file-system semantics SQLite expects.
+
+For environment variables, deployment modes, and backend selection, see [Configuration](CONFIGURATION.md).

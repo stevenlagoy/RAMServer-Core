@@ -1103,3 +1103,74 @@ func TestGenerateJoinTokenRequiresSessionOverProtocol(t *testing.T) {
 	sendMessage(t, alice, generateJoinTokenRequest(3, "session-missing"))
 	expectError(t, alice, aliceR, 3, pb.ErrorCode_ERROR_CODE_NOT_IN_SESSION)
 }
+
+func TestWebSocketOriginPolicy(t *testing.T) {
+	cfg := testConfig()
+	cfg.AllowedOrigins = []string{"https://*.games.example"}
+	addr, stop := startWebSocketTestServer(t, cfg)
+	defer stop()
+
+	tests := []struct {
+		origin  string
+		allowed bool
+	}{
+		{"", true},
+		{"http://localhost:5173", true},
+		{"http://localhost:9999", true},
+		{"https://play.games.example", true},
+		{"https://evil.example", false},
+		{"http://play.games.example", false},
+	}
+	for _, tt := range tests {
+		header := http.Header{}
+		if tt.origin != "" {
+			header.Set("Origin", tt.origin)
+		}
+		conn, resp, err := websocket.DefaultDialer.Dial(addr, header)
+		if tt.allowed {
+			if err != nil {
+				t.Errorf("origin %q was refused: %v", tt.origin, err)
+				continue
+			}
+			conn.Close()
+			continue
+		}
+		if err == nil {
+			conn.Close()
+			t.Errorf("origin %q was accepted", tt.origin)
+			continue
+		}
+		if resp == nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("origin %q: response = %v, err = %v; want HTTP 403", tt.origin, resp, err)
+		}
+	}
+}
+
+func TestWebSocketRefusesConnectionsOverTheLimit(t *testing.T) {
+	cfg := testConfig()
+	cfg.MaxConnections = 1
+	cfg.ReadTimeout = 5 * time.Second // the held connection must outlive the test
+	cfg.FirstMessageTimeout = 5 * time.Second
+	addr, stop := startWebSocketTestServer(t, cfg)
+	defer stop()
+
+	first, _, err := websocket.DefaultDialer.Dial(addr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, resp, err := websocket.DefaultDialer.Dial(addr, nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("second connection: response = %v, err = %v; want HTTP 503", resp, err)
+	}
+
+	first.Close()
+	waitFor(t, "the connection slot to be released", func() bool {
+		conn, _, err := websocket.DefaultDialer.Dial(addr, nil)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	})
+}

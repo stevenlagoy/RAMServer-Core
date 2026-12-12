@@ -7,6 +7,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/stevenlagoy/ramserver-core/server/game"
+	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
@@ -43,24 +44,15 @@ func NewWebSocketHandler(
 	}
 	hub.attach(sessions)
 	config.Hub = hub
+
+	// Connection cap, answer with 503 if above cap
+	// No per-IP limit on this path since peer addresses are hidden by Google Cloud frontend
+	slots := make(chan struct{}, config.MaxConnections)
+
 	upgrader := websocket.Upgrader{
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
-		CheckOrigin: func(r *http.Request) bool {
-			origin := r.Header.Get("Origin")
-			// Allow non-browser clients that don't send an Origin header
-			if origin == "" {
-				return true
-			}
-			allowedOrigins := map[string]bool{
-				"http://localhost:5173":                               true,
-				"http://127.0.0.1:5173":                               true,
-				"https://ramserver-capricorn-idhjadsisq-ul.a.run.app": true,
-				"https://capricornsandgophers.website":                true,
-			}
-
-			return allowedOrigins[origin]
-		},
+		CheckOrigin:     newOriginPolicy(config.AllowedOrigins).allows,
 	}
 	mux := http.NewServeMux()
 
@@ -79,6 +71,15 @@ func NewWebSocketHandler(
 
 	// Websocket endpoint
 	mux.HandleFunc("/connect", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		default:
+			hub.Metrics.Inc(admin.ConnectionsRejectedFull)
+			http.Error(w, "server full", http.StatusServiceUnavailable)
+			return
+		}
+
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			log.Printf("Websocket upgrade failed: %v", err)
