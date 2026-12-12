@@ -1,77 +1,74 @@
 # Contributing a Game Ruleset
 
-This document defines the requirements for proposing a new game ruleset for inclusion in the official RAMServer-Core repository and possible use by the project-hosted server.
+This document defines how to propose a game ruleset for inclusion in the official RAMServer-Core repository and how maintainers evaluate that contribution.
 
-A ruleset accepted into your own fork is your responsibility. A ruleset submitted upstream is subject to maintainer review and must meet the boundaries below.
+Developers may implement and maintain rulesets in their own forks without upstream approval. Contributions to the official repository are subject to the review and scope requirements below.
 
-## Required location and scope
+For the ruleset's technical requirements—including the `game.Game` interface, optional interfaces, implementation guidance, testing, and game-specific documentation—see [Game Development](GAME-DEVELOPMENT.md). This document covers the contribution process, not the implementation contract.
 
-The contribution must add a new, game-specific directory:
+## Contribution scope
+
+A new ruleset should be a self-contained package in its own directory:
 
 ```text
 server/rulesets/<game-name>/
 ```
 
-The directory should contain the implementation, tests, and a `README.md` describing the game and its ruleset behavior.
+A ruleset contribution should be limited to the new game and the changes strictly necessary to make it available through the existing registration mechanism.
 
 A ruleset-only pull request must not modify:
+
 - `server/internal/` implementation code;
-- transport or wire framing;
-- session or match orchestration;
-- persistence implementation or schema;
-- unrelated existing rulesets.
+- Transport, wire framing, or protocol definitions;
+- Session or match orchestration;
+- Persistence implementation or schema;
+- Unrelated existing rulesets.
 
-The ruleset must implement the public `game.Game` interface and use the supported game registration mechanism. If the proposed game genuinely requires a change to the core API, submit that as a separate feature proposal first. Do not bundle core redesign into a ruleset contribution.
+A ruleset must use the public `game.Game` interface and the supported registration mechanism. It must not introduce game-specific dependencies into the server core.
 
-## Submission checklist
+If a game genuinely requires a change to the public game API, protocol, or core server behavior, propose that change separately. Open an issue describing the requirement and its broader implications before submitting a core change. Do not bundle a core redesign into a ruleset contribution.
 
-A pull request should include:
+## Before submitting
 
-- [ ] A new directory under `server/rulesets/<game-name>/`.
-- [ ] A complete implementation of the current `game.Game` interface.
-- [ ] A ruleset README covering objective, roles, setup, turn order, actions, legal/illegal behavior, and end conditions.
-- [ ] Unit tests for rules, state transitions, turn order, and outcomes.
-- [ ] Tests for invalid, out-of-turn, and malformed game actions.
-- [ ] Tests for participant-specific views and hidden information, if applicable.
-- [ ] Deterministic handling of randomness, where applicable.
-- [ ] Registration through the existing supported registration point.
-- [ ] An integration test or clear evidence of a complete match through the server.
-- [ ] No changes to `server/internal/` or unrelated core packages.
-- [ ] Updated root documentation or game listings, if required.
+Open or identify an issue describing the proposed game and its intended scope. Check existing rulesets and open proposals to avoid duplicating work.
 
-## Review process
+Before opening a pull request, consult [Game Development](GAME-DEVELOPMENT.md) and ensure the ruleset satisfies its implementation, testing, and documentation requirements.
 
-Maintainers review:
-1. Interface correctness and compatibility.
-2. Whether game logic is isolated in the new ruleset package.
-3. Correctness and completeness of validation and state transitions.
-4. Protection of server authority and participant-specific information.
-5. Test quality and reproducibility.
-6. Documentation quality and maintainability.
-7. Whether the game is suitable for the project's current release and hosted environment.
+The pull request should:
 
-Maintainers may request changes, ask for a separate core feature issue, defer the game to a later release, or decline it. A pull request being open does not mean the game is approved.
+- Identify the game and its intended `game_id`.
+- Explain the scope of the contribution.
+- Link the relevant issue or proposal.
+- Summarize the implementation and registration changes.
+- Describe the tests performed and their results.
+- Identify any required changes outside the new ruleset directory and explain why they are necessary.
 
-## Hosted-server inclusion
+Keep the pull request focused. Unrelated cleanup, refactoring, and core changes should be submitted separately.
 
-Merging a ruleset into the repository and enabling it on a project-hosted server are separate decisions. The maintainers may choose when and whether to deploy an accepted ruleset. A merge does not guarantee a deployment date, ongoing hosting, or support for the ruleset.
+## Maintainer review
 
-## Suggested ruleset README
+Maintainers evaluate ruleset contributions for:
 
-Use this outline in `server/rulesets/<game-name>/README.md`:
+1. **Scope:** The contribution is isolated to the new game and necessary registration or listing changes.
+2. **Architecture:** The ruleset uses the public game API without depending on internal server packages.
+3. **Correctness:** The implementation follows the contract in [Game Development](GAME-DEVELOPMENT.md).
+4. **Security and authority:** The server remains authoritative over member identity, action validation, and state distribution. Participant-specific views do not disclose hidden information.
+5. **Quality:** The implementation is maintainable, deterministic where required, and adequately tested.
+6. **Documentation:** Client developers can understand and implement the game using its README and the shared protocol documentation.
+7. **Compatibility and suitability:** The contribution fits the project's current architecture, release, and operational constraints.
 
-```markdown
-# <Game Name>
+Maintainers may request revisions, require a separate core feature proposal, defer the contribution, or decline it. Opening a pull request does not imply approval.
 
-## Overview
-## Players and Roles
-## Setup
-## Turn Order
-## Actions
-## Validation Rules
-## End Conditions
-## State Visibility
-## Randomness
-## Testing
-## Known Limitations
-```
+## Repository acceptance and hosted-server inclusion
+
+Acceptance into the source repository and availability on a project-hosted server are separate decisions.
+
+A merged ruleset becomes part of the repository, but it is not automatically enabled in every deployment. Maintainers decide whether and when to register and deploy it to the project-hosted server based on release scope, operational considerations, and project priorities.
+
+A merge does not guarantee a deployment date, ongoing hosting, or continuing support for the game.
+
+## Related documentation
+
+- [Game Development](GAME-DEVELOPMENT.md) — ruleset interface, implementation, testing, and documentation requirements.
+- [Contributing](../CONTRIBUTING.md) — general repository contribution workflow.
+- [Protocol](PROTOCOL.md) — shared client-server protocol.

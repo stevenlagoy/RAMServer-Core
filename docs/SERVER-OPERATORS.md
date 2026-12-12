@@ -1,86 +1,251 @@
-# Operating Your Own RAMServer Instance
+# Operating a RAMServer Instance
 
-This guide is for developers who want to run a server based on RAMServer-Core using their own hosting account, infrastructure, configuration, and maintenance process.
+This guide is for developers and operators who deploy, configure, and maintain a RAMServer-Core instance using infrastructure they control. It covers local operation, hosted deployment, configuration, security, persistence, and operator responsibilities.
 
-## Independent deployments
+## Deployment responsibility
 
-The recommended approach is to fork the RAMServer-Core repository and maintain your deployment from that fork. You are responsible for the code, configuration, infrastructure, access controls, costs, monitoring, backups, updates, and conduct associated with your instance.
+An independently operated RAMServer instance is managed by its operator. The operator is responsible for its code, configuration, infrastructure, access controls, costs, monitoring, backups, updates, and conduct.
 
-A deployment based on this project is not operated by the RAMServer maintainers unless the maintainers explicitly state otherwise. Do not present an independently operated server as an official RAMServer service or imply that the project maintainers endorse or supervise its users.
+A deployment based on RAMServer-Core is not operated by the upstream maintainers unless they explicitly state otherwise. Do not present an independently operated server as an official RAMServer service or imply that the project maintainers endorse or supervise its users.
 
-## Recommended workflow
+The official hosted service is available at:
+
+| Service | Address |
+|---|---|
+| HTTPS service | `https://ramserver-core.cloud.run/` |
+| WebSocket endpoint | `wss://ramserver-core.cloud.run/connect` |
+| Health endpoint | `GET /` |
+| Administration API | `/v1/*` |
+
+The hosted service's configuration and availability are managed separately from independent deployments.
+
+## Recommended deployment workflow
 
 1. Fork the official repository.
-2. Clone your fork and create a deployment branch or release tag for your own changes.
-3. Review the configuration, network exposure, persistence path, and secrets handling.
+2. Clone your fork and establish a deployment branch or release tag for your changes.
+3. Review the configuration, network exposure, origin policy, persistence backend, and secrets handling.
 4. Build and test the server locally.
 5. Deploy the image or executable to infrastructure that you control.
 6. Configure monitoring, backups, updates, and incident response.
-7. Publish your own operator contact and service terms to your users.
+7. Publish your operator contact information, privacy notice, and service terms to users.
 
-Keep your fork's upstream remote so you can review and selectively incorporate future upstream changes. Do not assume that merging upstream changes is risk-free; review release notes and migration requirements first.
+Keep the upstream remote so you can review and selectively incorporate upstream changes. Review release notes, configuration changes, and migration requirements before updating a deployed instance.
 
-## Local operation
+## Running the server
 
-The repository includes Docker Compose configuration for local development:
+### Docker Compose
+
+From the repository root:
 
 ```sh
 docker compose up --build
 ```
 
-For native execution:
+The development Compose configuration exposes the server on port `8080`. Stop the running service with `Ctrl+C`; remove the containers with:
 
 ```sh
+docker compose down
+```
+
+Persistent data is stored in the configured Docker volume. Avoid removing volumes when stopping or upgrading a deployment unless you intend to delete their contents.
+
+### Native execution
+
+With Go 1.24 or later and generated Protocol Buffer code available:
+
+```sh
+buf generate
 cd server
 go run ./cmd/ramserver
 ```
 
-See the root README and current Compose/Docker configuration for actual ports, environment variables, and volume paths. These values may change between releases.
+The native server reads its runtime settings from environment variables. For local operation, the default listener is `127.0.0.1:8080`.
+
+### Connecting a client
+
+The server's primary client transport is WebSocket.
+
+Local development:
+
+```text
+ws://127.0.0.1:8080/connect
+```
+
+Hosted deployment:
+
+```text
+wss://ramserver-core.cloud.run/connect
+```
+
+Browser clients should use secure WebSocket (`wss://`) when connecting to a publicly hosted HTTPS service. Non-browser clients can connect without an `Origin` header.
+
+See [WebSocket Transport](WEBSOCKET.md), [Wire Protocol](PROTOCOL.md), and [Client Development](CLIENT-DEVELOPMENT.md) for connection and protocol details.
+
+## Configuration
+
+Server configuration is centralized in `server/config/`. Environment variables are parsed into typed subsystem settings and validated during startup. Use the configuration inspection option to review effective settings; secret values are redacted from its output.
+
+Important configuration areas include:
+
+| Area | Environment variables |
+|---|---|
+| Listener | `RAMSERVER_ADDR`, `PORT` |
+| Deployment mode | `RAMSERVER_DEPLOYMENT_MODE` |
+| Persistence | `RAMSERVER_PERSISTENCE_BACKEND` |
+| Firestore project | `FIRESTORE_PROJECT_ID`, `GOOGLE_CLOUD_PROJECT` |
+| SQLite storage | `RAMSERVER_DB_PATH`, `RAMSERVER_PENDING_DIR` |
+| Optional test ruleset | `RAMSERVER_STUB_GAME` |
+| Administration | `RAMSERVER_ADMIN_*` |
+| Browser origin policy | `RAMSERVER_ALLOWED_ORIGINS` |
+
+Local operation uses SQLite. Hosted operation uses Firestore. Configure the appropriate backend explicitly for the deployment environment.
+
+For the full variable reference, defaults, validation rules, and examples, see [Configuration](CONFIGURATION.md).
+
+### WebSocket origin policy
+
+The server applies an origin policy to browser WebSocket connections. This policy helps prevent unauthorized browser contexts from initiating connections using a user's browser environment.
+
+The policy has the following behavior:
+
+- Connections without an `Origin` header are accepted. This supports native applications and other non-browser clients.
+- Requests from the same host are accepted.
+- `localhost`, `127.0.0.1`, and `[::1]` are accepted across ports for local development.
+- Additional browser origins can be configured through `RAMSERVER_ALLOWED_ORIGINS`.
+- The allowlist supports explicit origins, wildcard subdomains, and `*`.
+
+The default policy is restrictive. Hosted deployments can configure a broader policy when the service is intentionally available to browser clients from arbitrary origins.
+
+An origin allowlist is not authentication. It does not establish a user's identity or authorize game actions. Continue to enforce protocol authentication and server-side action validation.
+
+If the server's authentication model ever begins relying on ambient browser credentials, cookies, or other automatically attached credentials, reassess the origin policy and its protections against cross-site request attacks.
+
+Clients should manage reconnect tokens in application-controlled storage and send them explicitly in protocol authentication messages. Do not rely on cookies to carry reconnect credentials.
+
+## Persistence and recovery
+
+The server supports two persistence backends:
+
+| Backend | Intended environment | Storage |
+|---|---|---|
+| SQLite | Local development and self-hosted deployments | Local database file and pending recovery directory |
+| Firestore | Hosted deployments | Google Cloud Firestore |
+
+SQLite stores completed match records locally and uses pending recovery files to support recovery after interrupted writes. Firestore stores completed match records remotely and uses transactional writes.
+
+Firestore persistence does not make active sessions shared across server instances. Session and live match coordination remain process-local. Keep a deployment to a single server instance unless its session state is managed through a shared coordination system.
+
+Operators should:
+
+- Ensure database and recovery paths are writable.
+- Use durable storage for SQLite files and pending recovery records.
+- Back up SQLite data using a consistent backup strategy; prefer SQLite's backup API for online backups.
+- Monitor Firestore write failures, quota usage, and service logs.
+- Define retention and deletion policies for stored match data.
+- Test recovery procedures before relying on them in production.
+
+Pending recovery files are not backups. Do not delete them until their recovery has been confirmed.
+
+See [Persistence](PERSISTENCE.md) for storage layouts, transactional behavior, recovery details, and backend-specific limitations.
 
 ## Production deployment checklist
 
-Before exposing an instance to the public internet, the operator should independently evaluate and configure:
+Before exposing an instance to the public internet, review each of the following areas.
 
-- Encrypted transport (for example, TLS termination at a trusted reverse proxy or load balancer, if compatible with the deployment).
-- Network ingress rules and firewall policy.
-- Authentication and identity assumptions in the current protocol.
-- Rate limits, connection limits, and resource exhaustion protections.
-- Database persistence, backup, retention, and recovery.
-- Log access, retention, and protection of player information.
-- Dependency and container image updates.
-- Monitoring, alerting, and incident response.
-- A privacy notice and user-facing terms appropriate to the service.
+### Network and transport
 
-Do not assume that a development configuration is production-hardened. Review the current release's security documentation and implementation before deployment.
+- Use HTTPS and secure WebSocket connections for public traffic.
+- Terminate TLS at a trusted load balancer, reverse proxy, or hosting platform.
+- Restrict network ingress to the ports and services the deployment requires.
+- Keep administrative endpoints separate from public player access where the deployment supports it.
+- Configure browser origins deliberately rather than allowing arbitrary origins by default.
+
+### Authentication and authorization
+
+- Understand the identity and authentication assumptions of the current protocol.
+- Keep administrative authentication separate from player authentication.
+- Store secrets outside source control and container images.
+- Rotate exposed credentials promptly.
+- Ensure rulesets validate actions against authoritative server state.
+
+### Availability and resource management
+
+- Configure connection and resource limits appropriate to the expected workload.
+- Monitor connection counts, session counts, memory use, CPU use, and request failures.
+- Account for the process-local nature of active sessions when choosing instance counts.
+- Test shutdown behavior and client reconnection.
+- Establish an incident response procedure for abuse, outages, and data loss.
+
+### Data and privacy
+
+- Protect database files, recovery records, and logs.
+- Define what player information is collected and how long it is retained.
+- Publish an appropriate privacy notice and service terms.
+- Restrict access to operational logs and stored match records.
+- Test backup restoration and recovery rather than assuming that backups are usable.
+
+### Maintenance
+
+- Keep Go dependencies and container base images updated.
+- Review upstream security advisories and release notes.
+- Rebuild and redeploy after security updates.
+- Monitor deployment health and persistence errors.
+- Document the deployment configuration and recovery procedures for other maintainers.
+
+See [Security](SECURITY.md), [Persistence](PERSISTENCE.md), and [Administrative Tools](ADMIN-TOOLS.md) for additional operational details.
 
 ## Operator responsibility
 
 The independent operator is responsible for:
-- The legality and appropriateness of games and content hosted on their instance.
+
+- The legality and appropriateness of games and content hosted on the instance.
 - User accounts, player conduct, moderation, and dispute handling.
 - Compliance with applicable laws and regulations.
 - Data collection, privacy notices, retention, and deletion.
-- Infrastructure security, availability, and costs.
+- Infrastructure security, availability, and operating costs.
 - Responding to abuse reports and security incidents.
+- Communicating service interruptions, policy changes, and material incidents to users.
 
-The RAMServer maintainers do not control independent deployments and cannot guarantee their availability, security, behavior, or compliance. Users of an independently operated instance should contact that instance's operator, not assume the upstream project can intervene.
+The RAMServer maintainers do not control independent deployments and cannot guarantee their availability, security, behavior, or compliance. Users of an independent instance should contact that instance's operator rather than assume the upstream project can intervene.
 
 ## Attribution and branding
 
-When redistributing or publishing a fork or derivative work:
+When publishing or redistributing a fork or derivative work, distinguish the upstream project from your own service and preserve the required notices.
 
-- Retain existing copyright notices, license notices, and attribution required by the applicable license.
-- Identify RAMServer-Core as the upstream project on which the work is based.
-- Preserve RAMServer branding assets included in the repository when redistributing them, subject to their applicable terms.
-- Do not remove or obscure project attribution in a way that misleads users about the origin of the work.
-- Clearly distinguish your product name, operator, website, and support contact from the official project.
+### Must retain
+
+- Existing copyright notices and license notices required by the applicable license.
+- Required third-party notices and attributions.
+- Attribution identifying RAMServer-Core as the upstream project.
+- Applicable notices accompanying redistributed project assets.
+
+### May do
+
+- Use your own product name, domain, visual identity, and deployment branding.
+- Modify the software and documentation in accordance with the applicable license.
+- Describe your deployment as being built using or based on RAMServer-Core.
+- Provide your own support channels, service terms, and operator documentation.
+
+### Must not do
+
+- Claim that an independent deployment is operated, maintained, or officially endorsed by the RAMServer maintainers.
+- Present your service as the official hosted RAMServer service.
+- Remove required copyright, license, or third-party notices.
+- Use project names or logos in a way that misleads users about the operator or origin of a service.
+- Imply that upstream maintainers provide support or assume responsibility for an independent deployment.
 
 Suggested attribution:
 
 > Built using RAMServer-Core, an open-source reusable authoritative multiplayer server core: https://github.com/stevenlagoy/ramserver-core
 
-This suggested attribution does not replace any license-required notice. The project name and logos may also be subject to trademark or other brand-use rules. A license to use source code does not necessarily grant unrestricted rights to use a project's name or logos.
+This attribution does not replace license-required notices. Permission to use the source code under its license does not necessarily grant unrestricted rights to use project names, logos, or other branding assets.
 
-## License and legal notice
+See [Branding](branding/README.md) for asset-specific guidance.
 
-The repository should contain an explicit `LICENSE` file before release. Operators must comply with that license and with any separate terms attached to logos, fonts, images, or other assets. This document describes project expectations; it is not a substitute for legal advice or a license grant.
+## License and legal notices
+
+RAMServer-Core is distributed under the Apache License 2.0. Redistributors should include the applicable license and notice files with their distributions.
+
+Third-party dependencies and redistributed assets may carry additional attribution or usage requirements. Review [LICENSE](../LICENSE), [NOTICE](../NOTICE), and [Third-Party Notices](../THIRD_PARTY_NOTICES.md) before publishing a distribution.
+
+This guide describes project operating and attribution expectations; it is not legal advice or a separate license grant.
