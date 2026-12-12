@@ -27,6 +27,7 @@ type ServerConfig struct {
 	OutQueueSize        int           // Number of messages which can be in flight to a client at once: exceeding this will cause the client to be dropped
 	MaxConnectionsOneIP int32         // Maximum connections allowed from the same IP address
 	ReconnectGrace      time.Duration // How long a disconnected player keeps their seat
+	AllowedOrigins      []string      // Extra browser origins allowed to open a WebSocket
 	Hub                 *Hub          // Optional control service for administration
 }
 
@@ -47,6 +48,7 @@ func FromConfig(c config.Config) ServerConfig {
 		OutQueueSize:        c.Server.OutQueueSize,
 		MaxConnectionsOneIP: int32(c.Server.MaxConnectionsPerIP),
 		ReconnectGrace:      c.Session.ReconnectGrace,
+		AllowedOrigins:      c.Origins.Allowed,
 	}
 }
 

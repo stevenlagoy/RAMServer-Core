@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -72,7 +73,31 @@ type Admin struct {
 
 // Lists non-local browser origins allowed to open a WebSocket
 type Origins struct {
-	Allowed []string
+	Allowed []string // "*" or entries like https://app.example or htts://*.example.com
+}
+
+// One parsed entry of Origins.Allowed
+type OriginPattern struct {
+	Scheme   string // lower case, like "https"
+	Host     string // lower case, no port
+	Port     string // empty for scheme's default port
+	Wildcard bool   // matches any subdomain of Host but not Host iteself
+}
+
+// Parses an entry of the form scheme://host[:port]
+func ParseOriginPattern(s string) (OriginPattern, error) {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" || u.Host == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" {
+		return OriginPattern{}, fmt.Errorf("%q must look like scheme://host[:post]", s)
+	}
+	host := strings.ToLower(u.Hostname())
+	wildcard := strings.HasPrefix(host, "*.")
+	host = strings.TrimPrefix(host, "*.")
+	if host == "" || strings.Contains(host, "*") {
+		return OriginPattern{}, fmt.Errorf("%q may only use * as a leading subdomain wildcard, as in https://*.example.com", s)
+	}
+	return OriginPattern{Scheme: strings.ToLower(u.Scheme), Host: host, Port: u.Port(), Wildcard: wildcard}, nil
 }
 
 type Games struct {
@@ -150,6 +175,15 @@ func (c Config) validate() []error {
 		}
 	default:
 		bad("RAMSERVER_PERSISTENCE_BACKEND: %q must be %q or %q", c.Persistence.Backend, BackendSQLite, BackendFirestore)
+	}
+
+	for _, origin := range c.Origins.Allowed {
+		if origin == "*" {
+			continue
+		}
+		if _, err := ParseOriginPattern(origin); err != nil {
+			bad("RAMSERVER_ALLOWED_ORIGINS: %v", err)
+		}
 	}
 
 	for _, n := range []struct {

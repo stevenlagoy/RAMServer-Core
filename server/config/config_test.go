@@ -95,3 +95,36 @@ func TestOriginsAreSplitAndTrimmed(t *testing.T) {
 		t.Fatalf("origins = %v, err = %v", cfg.Origins.Allowed, err)
 	}
 }
+
+func TestOriginPatterns(t *testing.T) {
+	good := map[string]OriginPattern{
+		"https://app.example":     {Scheme: "https", Host: "app.example"},
+		"HTTPS://App.Example/":    {Scheme: "https", Host: "app.example"},
+		"http://localhost:8080":   {Scheme: "http", Host: "localhost", Port: "8080"},
+		"https://*.games.example": {Scheme: "https", Host: "games.example", Wildcard: true},
+	}
+	for input, want := range good {
+		got, err := ParseOriginPattern(input)
+		if err != nil || got != want {
+			t.Errorf("ParseOriginPattern(%q) = %+v, %v; want %+v", input, got, err, want)
+		}
+	}
+
+	bad := []string{"", "app.example", "https://", "https://app.example/path",
+		"https://*evil.example", "https://a.*.example", "https://*."}
+	for _, input := range bad {
+		if _, err := ParseOriginPattern(input); err == nil {
+			t.Errorf("ParseOriginPattern(%q) succeeded", input)
+		}
+	}
+}
+
+func TestAllowedOriginsAreValidated(t *testing.T) {
+	if _, err := Load(env(map[string]string{"RAMSERVER_ALLOWED_ORIGINS": "*"})); err != nil {
+		t.Fatalf("a lone * was rejected: %v", err)
+	}
+	_, err := Load(env(map[string]string{"RAMSERVER_ALLOWED_ORIGINS": "https://ok.example,nonsense"}))
+	if err == nil || !strings.Contains(err.Error(), "RAMSERVER_ALLOWED_ORIGINS") {
+		t.Fatalf("err = %v, want a complaint naming RAMSERVER_ALLOWED_ORIGINS", err)
+	}
+}
