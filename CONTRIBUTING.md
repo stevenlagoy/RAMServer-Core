@@ -26,19 +26,23 @@ For substantial work, open an issue before changing code. An issue should explai
 Use a feature request or bug report issue. Core changes should be scoped to the smallest coherent change and include tests and documentation where appropriate.
 
 Core pull requests must explain:
+
 - What changed.
 - Why the change is needed.
 - How it was tested.
 - Whether it changes the protocol, persistence format, deployment requirements, or public API.
 - Any known limitations or follow-up work.
 
-Changes to `proto/` require particular care. Update `docs/protocol.md` in the same pull request, run Buf lint and breaking-change checks, and obtain review from the Protocol Designer or designated protocol maintainer.
+Changes to `proto/` require particular care. Update [Protocol](docs/PROTOCOL.md) in the same pull request, run Buf lint and breaking-change checks, and obtain review from the Protocol Designer or designated protocol maintainer.
+
+For configuration, deployment, and security-sensitive changes, also update [Configuration](docs/CONFIGURATION.md), [Security](docs/SECURITY.md), and the relevant operator documentation.
 
 ### New game rulesets
 
 A game ruleset is an implementation of the public `game.Game` interface. Developers may add rulesets to their own fork without submitting them upstream.
 
 To propose a ruleset for the official repository or the project-hosted server:
+
 1. Open a ruleset contribution pull request using the repository's pull request template.
 2. Add the implementation in a new, game-specific directory under `server/rulesets/`.
 3. Include the ruleset's README, tests, and any required fixtures.
@@ -59,6 +63,7 @@ A client may be proposed as a featured project example. Featured status is a cur
 ### Feature suggestions
 
 Use the **Feature request** issue template. A useful proposal describes:
+
 - The desired behavior, from a user's or developer's perspective.
 - The problem or motivation.
 - Who benefits and how.
@@ -96,7 +101,7 @@ Examples:
 
 ```text
 feature/42-illegal-action-rejection
-fix/57-tcp-frame-boundary
+fix/57-websocket-frame-boundary
 test/61-spoofed-action-suite
 docs/63-protocol-spec-v2
 chore/70-dockerfile-multistage
@@ -114,6 +119,7 @@ chore/70-dockerfile-multistage
 ## Pull request requirements
 
 A pull request should:
+
 - Reference the issue it addresses.
 - State what changed and why.
 - Describe how it was tested.
@@ -144,6 +150,7 @@ buf breaking --against <configured-baseline>
 Use the repository's configured Buf baseline and CI workflow; do not substitute an arbitrary comparison target. Include the actual commands and results in the pull request.
 
 Tests should cover behavior, not merely implementation details. Depending on the change, consider:
+
 - Unit tests for validation and state transitions.
 - Integration tests for the full client request through server validation and broadcast.
 - Adversarial tests for malformed, illegal, spoofed, out-of-turn, or replayed actions.
