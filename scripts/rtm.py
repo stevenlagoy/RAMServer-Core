@@ -10,7 +10,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "docs" / "rtm"
+DATA = ROOT / "docs" / "RTM"
 FILES = {"requirements": DATA / "requirements.yaml", "test-cases": DATA / "test-cases.yaml", "gaps": DATA / "gaps.yaml"}
 
 def load_records(kind):
@@ -168,8 +168,8 @@ def summary(data):
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(dest="command",required=True)
     for cmd in ("validate","check-tests","summary"): sub.add_parser(cmd)
-    c=sub.add_parser("export-csv"); c.add_argument("--output-dir",type=Path,default=Path("build/rtm/csv"))
-    x=sub.add_parser("export-xlsx"); x.add_argument("--output",type=Path,default=Path("build/rtm/RAMServer-Core-RTM.xlsx"))
+    c=sub.add_parser("export-csv"); c.add_argument("--output-dir",type=Path,default=Path("build/RTM/csv"))
+    x=sub.add_parser("export-xlsx"); x.add_argument("--output",type=Path,default=Path("build/RTM/RAMServer-Core-RTM.xlsx"))
     a=p.parse_args(); data=all_data()
     if a.command in ("validate","check-tests"):
         errors=validate(data)
