@@ -1,0 +1,120 @@
+
+name: PR Scope
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-scope-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: PR scope and documentation policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Validate changed-file scope
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const number = pr.number;
+
+            const files = await github.paginate(
+              github.rest.pulls.listFiles,
+              { owner, repo, pull_number: number, per_page: 100 }
+            );
+
+            if (files.length === 0) {
+              core.setFailed("No changed files were returned.");
+              return;
+            }
+
+            const paths = files.map(file => file.filename);
+
+            // Root-level files are neutral. All other paths are grouped
+            // by their first directory component.
+            const areas = new Set(
+              paths
+                .filter(path => path.includes("/"))
+                .map(path => path.split("/")[0])
+            );
+
+            const labels = new Set(
+              pr.labels.map(label => label.name)
+            );
+
+            const crossCutting = labels.has("scope: cross-cutting");
+            const documentationOnly =
+              labels.has("area: documentation");
+
+            // A documentation-only PR may modify these paths.
+            const isDocumentation = path => {
+              if (path.startsWith("docs/")) return true;
+
+              return [
+                "README.md",
+                "CONTRIBUTING.md",
+                "CODE_OF_CONDUCT.md"
+              ].includes(path);
+            };
+
+            let failed = false;
+
+            core.info(`Changed files (${paths.length}):`);
+            for (const path of paths) {
+              core.info(`  ${path}`);
+            }
+
+            // Scope policy.
+            core.info(`Top-level areas: ${[...areas].join(", ") || "(root files only)"}`);
+
+            if (areas.size > 1 && !crossCutting) {
+              core.error(
+                `This PR changes multiple top-level areas: ${[...areas].join(", ")}. ` +
+                `Keep the change within one area or add the scope: cross-cutting label ` +
+                `with an explanation in the PR description.`
+              );
+              failed = true;
+            }
+
+            if (areas.size > 1 && crossCutting) {
+              core.notice(
+                "Cross-cutting scope accepted through the scope: cross-cutting label."
+              );
+            }
+
+            // Documentation-only policy.
+            if (documentationOnly) {
+              const invalid = paths.filter(path => !isDocumentation(path));
+
+              if (invalid.length > 0) {
+                core.error(
+                  "The area: documentation label is only valid for documentation-only PRs. " +
+                  `Non-documentation files: ${invalid.join(", ")}`
+                );
+                failed = true;
+              } else {
+                core.info("Documentation-only label matches all changed files.");
+              }
+            } else if (paths.every(isDocumentation)) {
+              core.warning(
+                "This PR appears to contain only documentation changes. " +
+                "Consider adding the area: documentation label."
+              );
+            }
+
+            if (failed) {
+              core.setFailed("PR scope validation failed.");
+            } else {
+              core.info("PR scope validation passed.");
+            }
