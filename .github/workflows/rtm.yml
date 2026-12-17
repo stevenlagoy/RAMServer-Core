@@ -31,8 +31,8 @@ jobs:
 
       - name: Regenerate RTM exports
         run: |
-          python scripts/rtm.py export-csv --output-dir build/rtm/csv
-          python scripts/rtm.py export-xlsx --output build/rtm/RAMServer-Core-RTM.xlsx
+          python scripts/rtm.py export-csv --output-dir build/RTM/csv
+          python scripts/rtm.py export-xlsx --output build/RTM/RAMServer-Core-RTM.xlsx
 
       - name: Check generated exports are current
-        run: git diff --exit-code -- build/rtm/
+        run: git diff --exit-code -- build/RTM/

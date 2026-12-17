@@ -133,7 +133,7 @@ def export_csv(data,outdir):
             for k in r:
                 if k not in fields: fields.append(k)
         with (outdir/f"{kind}.csv").open("w",newline="",encoding="utf-8-sig") as f:
-            w=csv.DictWriter(f,fieldnames=fields); w.writeheader()
+            w=csv.DictWriter(f,fieldnames=fields, lineterminator="\n"); w.writeheader()
             for r in records: w.writerow({k:flatten(r.get(k)) for k in fields})
 
 def export_xlsx(data,path):
