@@ -130,7 +130,7 @@ buf lint
 buf breaking --against <configured-baseline>
 ```
 
-See [Contributing](../CONTRIBUTING.md) for the expected validation and review requirements.
+See [CONTRIBUTING](https://github.com/stevenlagoy/RAMServer-Core/blob/main/CONTRIBUTING.md) for the expected validation and review requirements.
 
 ## WebSocket load testing
 

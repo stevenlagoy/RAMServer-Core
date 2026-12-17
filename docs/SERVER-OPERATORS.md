@@ -240,12 +240,12 @@ Suggested attribution:
 
 This attribution does not replace license-required notices. Permission to use the source code under its license does not necessarily grant unrestricted rights to use project names, logos, or other branding assets.
 
-See [Branding](branding/README.md) for asset-specific guidance.
+See [Branding](branding/index.md) for asset-specific guidance.
 
 ## License and legal notices
 
 RAMServer-Core is distributed under the Apache License 2.0. Redistributors should include the applicable license and notice files with their distributions.
 
-Third-party dependencies and redistributed assets may carry additional attribution or usage requirements. Review [LICENSE](../LICENSE), [NOTICE](../NOTICE), and [Third-Party Notices](../THIRD_PARTY_NOTICES.md) before publishing a distribution.
+Third-party dependencies and redistributed assets may carry additional attribution or usage requirements. Review [LICENSE](https://github.com/stevenlagoy/RAMServer-Core/blob/main/LICENSE) and [NOTICE](https://github.com/stevenlagoy/RAMServer-Core/blob/main/NOTICE) before publishing a distribution.
 
 This guide describes project operating and attribution expectations; it is not legal advice or a separate license grant.

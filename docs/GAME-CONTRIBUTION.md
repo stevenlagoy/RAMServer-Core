@@ -70,5 +70,5 @@ A merge does not guarantee a deployment date, ongoing hosting, or continuing sup
 ## Related documentation
 
 - [Game Development](GAME-DEVELOPMENT.md) — ruleset interface, implementation, testing, and documentation requirements.
-- [Contributing](../CONTRIBUTING.md) — general repository contribution workflow.
+- [Contributing](https://github.com/stevenlagoy/RAMServer-Core/blob/main/CONTRIBUTING.md) — general repository contribution workflow.
 - [Protocol](PROTOCOL.md) — shared client-server protocol.
