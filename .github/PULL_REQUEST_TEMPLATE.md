@@ -61,6 +61,19 @@ Complete this section for a client or featured-client proposal.
 - [ ] Identifies game and protocol version
 - [ ] Includes conformance evidence, where available
 
+## AI assistance and author verification
+
+- [ ] No AI assistance
+- [ ] Research, brainstorming, or explanation
+- [ ] Generated or modified implementation code
+- [ ] Generated or modified tests
+- [ ] Generated or modified documentation
+- [ ] AI-assisted code review
+
+Describe any important design decisions, assumptions, or edge cases that reviewers should pay particular attention to. Identify areas where additional review or explanation would be useful.
+
+The author is responsible for understanding, testing, and maintaining all submitted changes, regardless of AI assistance.
+
 ## Follow-up work and known limitations
 
 List anything intentionally left incomplete.
