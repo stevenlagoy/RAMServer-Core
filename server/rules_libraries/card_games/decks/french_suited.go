@@ -59,6 +59,26 @@ var FrenchRankFromValue = map[int]FrenchRank{
 	13: FrenchRank(KingRank),
 }
 
+func SuitOf(d Deck) func(TokenID) FrenchSuit {
+	return func(id TokenID) FrenchSuit {
+		c, _ := Attr[FrenchSuitedCard](d, id)
+		return c.Suit
+	}
+}
+
+func RankOf(d Deck, aceHigh bool) func(TokenID) int {
+	return func(id TokenID) int {
+		c, ok := Attr[FrenchSuitedCard](d, id)
+		if !ok {
+			return 0
+		}
+		if aceHigh && c.Rank.Value == 1 {
+			return 14
+		}
+		return c.Rank.Value
+	}
+}
+
 // French Suited Cards ----------------------------------------------------------------------------
 
 type FrenchCard Card
@@ -208,3 +228,31 @@ func NewStrippedFrenchDeck() StrippedFrenchDeck {
 	}
 	return deck
 }
+
+// Builders --------------------------------------------------------------------------------------
+
+/* Ace through King in each of four suits, in the order of FrenchSuits the FrenchRanks. */
+func FullFrench() Deck { return FrenchFrom(1) }
+
+// Deck of french-suited cards with values greater than or equal to the given lowest value. Aces are always included
+func FrenchFrom(lowest int) Deck {
+	cards := make([]FrenchSuitedCard, 0, len(FrenchSuits)*len(FrenchRanks))
+	for _, suit := range FrenchSuits {
+		for _, rank := range FrenchRanks {
+			if rank.Value == 1 || rank.Value >= lowest {
+				cards = append(cards, FrenchSuitedCard{Rank: rank, Suit: suit})
+			}
+		}
+	}
+	return NewDeck(cards...)
+}
+
+// Nine through Ace in each suit
+func StrippedFrench() Deck { return FrenchFrom(9) }
+
+// Red and black joker
+func Jokers() Deck {
+	return NewDeck(Joker{Color: RedSuitColor}, Joker{Color: BlackSuitColor})
+}
+
+func FullFrenchPlusJokers() Deck { return Concat(FullFrench(), Jokers()) }

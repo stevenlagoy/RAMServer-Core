@@ -1,14 +1,30 @@
 package cardgames
 
-/* Portion of a game using a fixed set of tokens, allowing one mechanic using one turn rule. */
+// What sort of action this is
+type ActionKind uint8
+
+const (
+	ActPlay ActionKind = iota + 1
+	ActDeclare
+)
+
+type Action struct {
+	Kind   ActionKind // Play, Draw, Request, Pass, Declare
+	Actor  PlayerOrder
+	Token  TokenID
+	Target int // Other player or nil
+	Arg    int // Rank asked for, trump declared, etc
+}
+
+// Stretch of a deal with its own turn structure and rules
 type Phase struct {
 	Name    string
-	Kind    string         // Taxonomy label for logs
+	Kind    string
 	Turn    TurnRule       // Who acts now and next
-	Actions ActionRule     // Enumerate legal actions
-	Effect  EffectRule     // State change per action
-	Resolve ResolutionRule // After a trick completes
-	Done    PhaseEnd       // When to advance to next stage
+	Actions ActionRule     // What an actor may do
+	Effect  EffectRule     // What an action changes
+	Resolve ResolutionRule // Optional: settle a batch of actions (like a trick)
+	Done    PhaseEnd       // When to move to the next phase
 }
 
 type TurnRule interface {
@@ -17,249 +33,81 @@ type TurnRule interface {
 }
 
 type ActionRule interface {
-	Legal(s *State, player int) []Action
+	Legal(s *State, p PlayerOrder) []Action
 }
 
-type ActionFunc func(s *State, player int) []Action
-
 type EffectRule interface {
-	Apply(s *State, a Action)
+	Apply(s *State, a Action) error
 }
 
 type ResolutionRule interface {
-	Resolve(s *State)
+	Resolve(s *State) error
 }
 
 type PhaseEnd interface {
-	Done(s *State)
+	Done(s *State) bool
 }
 
-func TrickTaking(z TrickZones, cfg TrickConfig) Phase {
-	return Phase{
-		Name:    "trick-taking",
-		Kind:    "trick-taking",
-		Turn:    leadThenClockwise(cfg.Lead),
-		Actions: Chain(HandOf(z.Hands), cfg.Follow),
-		Effect:  PlayTo(z.Trick),
-		Resolve: WhenAllPlayed(z.Trick, cfg.Winner, z.Won),
-		Done:    HandsEmpty(z.Hands),
-	}
-}
+type ActionFunc func(s *State, p PlayerOrder) []Action
 
-/* */
-type Mechanic interface{}
+func (f ActionFunc) Legal(s *State, p PlayerOrder) []Action { return f(s, p) }
 
-type Filter func(s *State, player Order, c []Action) []Action
+type EffectFunc func(s *State, a Action) error
 
-type FollowRule Filter
+func (f EffectFunc) Apply(s *State, a Action) error { return f(s, a) }
 
-func FollowSuit(deck Deck) Filter {
-	return func(s *State, player Order, c []Action) []Action {
-		// use Attr[FrenchSuitedCard](deck, id)
-		return []Action{}
-	}
-}
+type ResolveFunc func(s *State) error
 
-func PlayAnything(deck Deck) Filter {
-	return func(_ *State, _ Order, c []Action) []Action {
+func (f ResolveFunc) Resolve(s *State) error { return f(s) }
+
+type EndFunc func(s *State) bool
+
+func (f EndFunc) Done(s *State) bool { return f(s) }
+
+// Narrow a list of candidate actions. Returns a new slice
+type ActionFilter func(s *State, p PlayerOrder, candidates []Action) []Action
+
+func Chain(base ActionRule, filters ...ActionFilter) ActionRule {
+	return ActionFunc(func(s *State, p PlayerOrder) []Action {
+		c := base.Legal(s, p)
+		for _, f := range filters {
+			c = f(s, p, c)
+		}
 		return c
-	}
+	})
 }
 
-type LeadRule Filter
-
-func WinnerLeads() Filter {
-	return func(s *State, player Order, c []Action) []Action {
-		return []Action{}
-	}
+// Offer every token in the player's hand as a play
+func HandOf(hands ZoneSpec) ActionRule {
+	return ActionFunc(func(s *State, p PlayerOrder) []Action {
+		ids := s.Zones.Of(hands, p).IDs()
+		out := make([]Action, len(ids))
+		for i, id := range ids {
+			out[i] = Action{Kind: ActPlay, Actor: p, Token: id}
+		}
+		return out
+	})
 }
 
-func LoserLeads() Filter {
-	return func(s *State, player Order, c []Action) []Action {
-		return []Action{}
-	}
+// Start with the player after the dealer and take turns around the table
+type RoundRobin struct{}
+
+func (RoundRobin) Start(s *State) {
+	s.Active = []PlayerOrder{s.next(s.Dealer)}
 }
 
-func MostRecentLeads() Filter {
-	return func(s *State, player Order, c []Action) []Action {
-		return []Action{}
-	}
+func (RoundRobin) Advance(s *State, last Action) {
+	s.Active = []PlayerOrder{s.next(last.Actor)}
 }
 
-type TrickWinnerRule string
-
-var (
-	HighestValueWins TrickWinnerRule = "highest value wins"
-	LowestValueWins  TrickWinnerRule = "lowest value wins"
-)
-
-type Contract string
-
-var (
-	BidContract Contract = "bid"
-	NoContract  Contract = "none"
-)
-
-type TrickTakingMechanic struct {
-	TrumpSource     any
-	FollowRule      FollowRule
-	LeadRule        LeadRule
-	TrickWinnerRule TrickWinnerRule
-	Contract        Contract
+// Ends a phase when every hands is empty
+func HandsEmpty(hands ZoneSpec) PhaseEnd {
+	return EndFunc(func(s *State) bool {
+		for _, h := range s.Zones.All(hands) {
+			if h.Len() > 0 {
+				return false
+			}
+		}
+		return true
+	})
 }
-
-type MatchCriterion string
-
-var (
-	RanksMatch MatchCriterion = "ranks match"
-	SuitsMatch MatchCriterion = "suits match"
-)
-
-type StuckBehavior interface {
-	DoStuckBehavior()
-}
-
-type SearchFromZone struct {
-	Zone Zone
-}
-
-func (s SearchFromZone) DoStuckBehavior() {}
-
-type Shout struct {
-	Trigger func(any) bool
-	Phrase  string
-}
-
-type Shedding struct {
-	MatchCriteria []MatchCriterion
-	StuckBehavior StuckBehavior
-	SpecialTokens any
-	Shouts        []Shout
-}
-
-type CombinationType string
-
-var (
-	SingleCombination CombinationType = "single"
-	PairCombination   CombinationType = "pair"
-	RunCombination    CombinationType = "run"
-)
-
-type Beating struct {
-	CombinationTypes CombinationType
-	PassAllowed      bool
-}
-
-type Adding struct {
-	RunningTotal int
-	Limit        int
-}
-
-type War struct {
-	SimultaneousReveal bool
-	HigherWins         bool
-}
-
-type MeldType string
-
-var (
-	Set MeldType = "set"
-	Run MeldType = "run"
-)
-
-type DrawDiscard struct {
-	DrawSource         Zone
-	DiscardRequirement func(any) bool
-	MeldTypes          []MeldType
-	Layoff             any
-	GoingOutCondition  func(any) bool
-}
-
-type PassDirection string
-
-var (
-	FixedClockwise        PassDirection = "fixed clockwise"
-	FixedCounterClockwise PassDirection = "fixed counter-clockwise"
-	Rotating              PassDirection = "rotating"
-)
-
-type Passing struct {
-	Direction    PassDirection
-	Count        int
-	Simultaneous bool
-}
-
-type RequestForm string
-
-var (
-	RequestRankFromPlayer RequestForm = "rank from player"
-	RequestSuitFromPlayer RequestForm = "suit from player"
-	RequestCardFromPlayer RequestForm = "card from player"
-	RequestRankFromTable  RequestForm = "rank from table"
-	RequestSuitFromTable  RequestForm = "suit from table"
-	RequestCardFromTable  RequestForm = "card from table"
-)
-
-type FailureFallback interface {
-	Fallback() (regainTurn bool) // Returns true when the player should regain their turn after completing the fallback
-}
-
-type FailureDrawFromZone struct {
-	Zone Zone
-}
-
-func (f FailureDrawFromZone) Fallback() (regainTurn bool) {
-
-}
-
-var _ FailureFallback = FailureDrawFromZone{}
-
-type FailureSearchFromZone struct {
-	Zone   Zone
-	Target TokenID
-}
-
-func (f FailureSearchFromZone) Fallback() (regainTurn bool) {
-
-}
-
-var _ FailureFallback = FailureSearchFromZone{}
-
-type Request struct {
-	RequestForm       RequestForm
-	ContinueOnSuccess bool
-	FailureFallback   FailureFallback
-}
-
-type Fishing struct {
-	CaptureByMatch bool
-	CaptureBySum   bool
-	TableZone      Zone
-	SweepBonus     any
-}
-
-type Building struct {
-	BuildRules       func(any, any) bool
-	Foundations      any
-	RecycleCondition func(any) bool
-}
-
-type Vying struct {
-	BettingStructure any
-	RevealSchedule   any
-	FoldAllowed      bool
-}
-
-type Showdown struct {
-	HandRankings any
-	TieBreaker   any
-}
-
-/* */
-type TurnRule interface{}
-
-/* */
-type LegalityRule interface{}
-
-/* */
-type ResolutionRule interface{}

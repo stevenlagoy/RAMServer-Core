@@ -10,7 +10,7 @@ type Profile[T TokenSpec[any]] struct {
 	Setup        []SetupStep
 	Phases       []Phase
 	Scoring      ScoringRule
-	Termination  TerminationRule
+	Termination  any // TerminationRule
 }
 
 func NewProfile[T TokenSpec[any]](gameID string) Profile[T] {

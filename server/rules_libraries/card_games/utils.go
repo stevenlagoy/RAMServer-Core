@@ -2,26 +2,23 @@ package cardgames
 
 import "math/rand/v2"
 
-type Order int
+type PlayerOrder int
 
-func makeRange(min, max int) []int {
-	return makeRangeStepped(min, max, 1)
-}
+const Spectator PlayerOrder = -1
+
+type TeamOrder int
+
+func makeRange(min, max int) []int { return makeRangeStepped(min, max, 1) }
 
 func makeRangeStepped(min, max, step int) []int {
-	if max < min {
-		return []int{}
+	if step < 1 {
+		step = 1
 	}
-	a := make([]int, max-min+1)
-	d := 0
-	for i := range a {
-		d %= step
-		if d == 0 {
-			a[i] = min + i
-		}
-		d++
+	out := []int{}
+	for v := min; v <= max; v += step {
+		out = append(out, v)
 	}
-	return a
+	return out
 }
 
 func ShuffleSlice[S ~[]E, E any](s S, seed uint64) {
