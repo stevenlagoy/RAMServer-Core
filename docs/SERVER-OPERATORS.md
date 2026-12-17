@@ -15,7 +15,7 @@ The official hosted service is available at:
 | HTTPS service | `https://ramserver-core.cloud.run/` |
 | WebSocket endpoint | `wss://ramserver-core.cloud.run/connect` |
 | Health endpoint | `GET /` |
-| Administration API | `/v1/*` |
+| Administration API | `/admin/v1/*` |
 
 The hosted service's configuration and availability are managed separately from independent deployments.
 

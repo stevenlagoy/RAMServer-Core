@@ -17,7 +17,7 @@ The server exposes these HTTP endpoints:
 |---|---|---|
 | `GET` | `/` | Health check |
 | WebSocket upgrade | `/connect` | Client connections |
-| Various | `/v1/*` | Administrative API |
+| Various | `/admin/v1/*` | Administrative API |
 
 `GET /` returns HTTP 200 with the text `RAMServer-Core is running`.
 

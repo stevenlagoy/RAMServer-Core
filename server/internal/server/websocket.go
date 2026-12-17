@@ -66,7 +66,7 @@ func NewWebSocketHandler(
 		_, _ = w.Write([]byte("RAMServer-Core is running"))
 	})
 	if adminHandler != nil {
-		mux.Handle("/v1/", adminHandler)
+		mux.Handle("/admin/v1/", adminHandler)
 	}
 
 	// Websocket endpoint

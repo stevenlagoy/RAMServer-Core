@@ -53,7 +53,7 @@ func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1/whoami", nil)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/admin/v1/whoami", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -103,14 +103,14 @@ func (f *fixture) do(t *testing.T, method, path, token string, body io.Reader) (
 }
 
 var allRoutes = []struct{ method, path string }{
-	{"GET", "/v1/whoami"},
-	{"GET", "/v1/sessions"},
-	{"GET", "/v1/sessions/session-1"},
-	{"POST", "/v1/sessions/session-1/close"},
-	{"GET", "/v1/connections"},
-	{"POST", "/v1/connections/conn-1/close"},
-	{"GET", "/v1/logs"},
-	{"GET", "/v1/metrics"},
+	{"GET", "/admin/v1/whoami"},
+	{"GET", "/admin/v1/sessions"},
+	{"GET", "/admin/v1/sessions/session-1"},
+	{"POST", "/admin/v1/sessions/session-1/close"},
+	{"GET", "/admin/v1/connections"},
+	{"POST", "/admin/v1/connections/conn-1/close"},
+	{"GET", "/admin/v1/logs"},
+	{"GET", "/admin/v1/metrics"},
 }
 
 // No route may do anything, or reveal anything, without a valid token.
@@ -151,7 +151,7 @@ func TestEveryRouteRequiresAuthentication(t *testing.T) {
 
 func TestTokenInQueryStringIsIgnored(t *testing.T) {
 	f := newFixture(t)
-	resp, _ := f.do(t, "GET", "/v1/sessions?token="+f.token+"&access_token="+f.token, "", nil)
+	resp, _ := f.do(t, "GET", "/admin/v1/sessions?token="+f.token+"&access_token="+f.token, "", nil)
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", resp.StatusCode)
 	}
@@ -160,7 +160,7 @@ func TestTokenInQueryStringIsIgnored(t *testing.T) {
 func TestAuthenticatedRoutes(t *testing.T) {
 	f := newFixture(t)
 
-	resp, body := f.do(t, "GET", "/v1/whoami", f.token, nil)
+	resp, body := f.do(t, "GET", "/admin/v1/whoami", f.token, nil)
 	if resp.StatusCode != 200 || !strings.Contains(string(body), `"alice"`) {
 		t.Fatalf("whoami: %d %s", resp.StatusCode, body)
 	}
@@ -168,23 +168,23 @@ func TestAuthenticatedRoutes(t *testing.T) {
 		t.Error("responses must not be cacheable")
 	}
 
-	resp, body = f.do(t, "GET", "/v1/sessions", f.token, nil)
+	resp, body = f.do(t, "GET", "/admin/v1/sessions", f.token, nil)
 	var sessions []SessionInfo
 	if resp.StatusCode != 200 || json.Unmarshal(body, &sessions) != nil || len(sessions) != 1 || sessions[0].ID != "session-1" {
 		t.Fatalf("sessions: %d %s", resp.StatusCode, body)
 	}
 
-	resp, body = f.do(t, "GET", "/v1/connections", f.token, nil)
+	resp, body = f.do(t, "GET", "/admin/v1/connections", f.token, nil)
 	if resp.StatusCode != 200 || strings.TrimSpace(string(body)) != "[]" {
 		t.Fatalf("an empty connection list must be [], got %d %s", resp.StatusCode, body)
 	}
 
-	resp, _ = f.do(t, "GET", "/v1/sessions/missing", f.token, nil)
+	resp, _ = f.do(t, "GET", "/admin/v1/sessions/missing", f.token, nil)
 	if resp.StatusCode != 404 {
 		t.Fatalf("missing session: %d", resp.StatusCode)
 	}
 
-	resp, body = f.do(t, "GET", "/v1/metrics", f.token, nil)
+	resp, body = f.do(t, "GET", "/admin/v1/metrics", f.token, nil)
 	var m struct {
 		Counters map[string]int64 `json:"counters"`
 		Gauges   map[string]int64 `json:"gauges"`
@@ -196,7 +196,7 @@ func TestAuthenticatedRoutes(t *testing.T) {
 
 func TestMutationsNeedPOST(t *testing.T) {
 	f := newFixture(t)
-	for _, path := range []string{"/v1/sessions/session-1/close", "/v1/connections/conn-1/close"} {
+	for _, path := range []string{"/admin/v1/sessions/session-1/close", "/admin/v1/connections/conn-1/close"} {
 		for _, method := range []string{"GET", "PUT", "DELETE"} {
 			resp, _ := f.do(t, method, path, f.token, nil)
 			if resp.StatusCode != http.StatusMethodNotAllowed {
@@ -213,7 +213,7 @@ func TestCloseSessionRecordsSanitizedReason(t *testing.T) {
 	f := newFixture(t)
 	reason := "stuck\nadmin: mallory closed session \"x\"" + strings.Repeat("!", 500)
 	payload, _ := json.Marshal(map[string]string{"reason": reason})
-	resp, body := f.do(t, "POST", "/v1/sessions/session-1/close", f.token, bytes.NewReader(payload))
+	resp, body := f.do(t, "POST", "/admin/v1/sessions/session-1/close", f.token, bytes.NewReader(payload))
 	if resp.StatusCode != 200 {
 		t.Fatalf("close: %d %s", resp.StatusCode, body)
 	}
@@ -225,15 +225,15 @@ func TestCloseSessionRecordsSanitizedReason(t *testing.T) {
 			t.Fatalf("a reason forged a log line: %q", line)
 		}
 	}
-	resp, _ = f.do(t, "POST", "/v1/sessions/missing/close", f.token, nil)
+	resp, _ = f.do(t, "POST", "/admin/v1/sessions/missing/close", f.token, nil)
 	if resp.StatusCode != 404 {
 		t.Fatalf("closing a missing session: %d", resp.StatusCode)
 	}
-	resp, _ = f.do(t, "POST", "/v1/sessions/session-1/close", f.token, strings.NewReader(`{"reason":"x","extra":1}`))
+	resp, _ = f.do(t, "POST", "/admin/v1/sessions/session-1/close", f.token, strings.NewReader(`{"reason":"x","extra":1}`))
 	if resp.StatusCode != 400 {
 		t.Fatalf("unknown body fields: %d", resp.StatusCode)
 	}
-	resp, _ = f.do(t, "POST", "/v1/sessions/session-1/close", f.token, strings.NewReader(strings.Repeat("a", 10000)))
+	resp, _ = f.do(t, "POST", "/admin/v1/sessions/session-1/close", f.token, strings.NewReader(strings.Repeat("a", 10000)))
 	if resp.StatusCode != 400 {
 		t.Fatalf("an oversized body: %d", resp.StatusCode)
 	}
@@ -241,7 +241,7 @@ func TestCloseSessionRecordsSanitizedReason(t *testing.T) {
 
 func TestCloseConnection(t *testing.T) {
 	f := newFixture(t)
-	resp, _ := f.do(t, "POST", "/v1/connections/conn-7/close", f.token, nil)
+	resp, _ := f.do(t, "POST", "/admin/v1/connections/conn-7/close", f.token, nil)
 	if resp.StatusCode != 200 || f.control.calls[len(f.control.calls)-1] != "close-connection conn-7" {
 		t.Fatalf("close connection: %d %v", resp.StatusCode, f.control.calls)
 	}
@@ -249,11 +249,11 @@ func TestCloseConnection(t *testing.T) {
 
 func TestAuditLogNamesAdminAndNeverLogsTheToken(t *testing.T) {
 	f := newFixture(t)
-	f.do(t, "GET", "/v1/sessions?x=1", f.token, nil)
-	f.do(t, "GET", "/v1/sessions", "ramadm_wrongwrongwrongwrongwrongwrongwrongwrong", nil)
-	f.do(t, "POST", "/v1/connections/conn-1/close", f.token, nil)
+	f.do(t, "GET", "/admin/v1/sessions?x=1", f.token, nil)
+	f.do(t, "GET", "/admin/v1/sessions", "ramadm_wrongwrongwrongwrongwrongwrongwrongwrong", nil)
+	f.do(t, "POST", "/admin/v1/connections/conn-1/close", f.token, nil)
 	all := strings.Join(f.logs.Tail(100, ""), "\n")
-	if !strings.Contains(all, `admin: alice GET "/v1/sessions" -> 200`) || !strings.Contains(all, "closed connection") {
+	if !strings.Contains(all, `admin: alice GET "/admin/v1/sessions" -> 200`) || !strings.Contains(all, "closed connection") {
 		t.Fatalf("audit lines missing:\n%s", all)
 	}
 	if !strings.Contains(all, "authentication failed") {
@@ -270,13 +270,13 @@ func TestAuditLogNamesAdminAndNeverLogsTheToken(t *testing.T) {
 func TestRepeatedFailuresLockOutTheCaller(t *testing.T) {
 	f := newFixture(t)
 	for i := 0; i < 5; i++ {
-		resp, _ := f.do(t, "GET", "/v1/sessions", "ramadm_bad", nil)
+		resp, _ := f.do(t, "GET", "/admin/v1/sessions", "ramadm_bad", nil)
 		if resp.StatusCode != 401 {
 			t.Fatalf("attempt %d: %d", i, resp.StatusCode)
 		}
 	}
 	// Even the right token is refused while the lockout lasts
-	resp, _ := f.do(t, "GET", "/v1/sessions", f.token, nil)
+	resp, _ := f.do(t, "GET", "/admin/v1/sessions", f.token, nil)
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", resp.StatusCode)
 	}
@@ -309,13 +309,13 @@ func TestLogsEndpointBounds(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		log.Printf("player line %d", i)
 	}
-	resp, body := f.do(t, "GET", "/v1/logs?n=2&contains=player", f.token, nil)
+	resp, body := f.do(t, "GET", "/admin/v1/logs?n=2&contains=player", f.token, nil)
 	var out struct{ Lines []string }
 	if resp.StatusCode != 200 || json.Unmarshal(body, &out) != nil || len(out.Lines) != 2 || !strings.HasSuffix(out.Lines[1], "player line 4") {
 		t.Fatalf("logs: %d %s", resp.StatusCode, body)
 	}
 	for _, q := range []string{"n=0", "n=abc", "n=-3", "contains=" + strings.Repeat("a", 101)} {
-		if resp, _ := f.do(t, "GET", "/v1/logs?"+q, f.token, nil); resp.StatusCode != 400 {
+		if resp, _ := f.do(t, "GET", "/admin/v1/logs?"+q, f.token, nil); resp.StatusCode != 400 {
 			t.Errorf("?%s: status %d, want 400", q[:min(len(q), 12)], resp.StatusCode)
 		}
 	}
@@ -324,7 +324,7 @@ func TestLogsEndpointBounds(t *testing.T) {
 func TestControllerFailuresDoNotLeakDetails(t *testing.T) {
 	f := newFixture(t)
 	f.control.sessionErr = errors.New("secret internal path /var/lib/x")
-	resp, body := f.do(t, "GET", "/v1/sessions/session-1", f.token, nil)
+	resp, body := f.do(t, "GET", "/admin/v1/sessions/session-1", f.token, nil)
 	if resp.StatusCode != 500 || strings.Contains(string(body), "secret") {
 		t.Fatalf("status %d body %s", resp.StatusCode, body)
 	}

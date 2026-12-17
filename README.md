@@ -66,7 +66,7 @@ The project-hosted service is available at:
 |---|---|
 | Website and health check | [https://ramserver-core.cloud.run/](https://ramserver-core.cloud.run/) |
 | Gameplay WebSocket | `wss://ramserver-core.cloud.run/connect` |
-| Administrator API | `https://ramserver-core.cloud.run/v1/` |
+| Administrator API | `https://ramserver-core.cloud.run/admin/v1/` |
 
 Clients should use the WebSocket endpoint for gameplay. The root HTTP endpoint returns a health response and can be used to check whether the service is responding.
 
