@@ -73,6 +73,16 @@ func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
 	if body["admin"] != "alice" {
 		t.Fatalf("whoami admin = %q, want alice", body["admin"])
 	}
+
+	healthResp, err := http.Get(srv.URL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	defer healthResp.Body.Close()
+
+	if healthResp.StatusCode != http.StatusOK {
+		t.Errorf("GET /healthz returned status %d, want %d", healthResp.StatusCode, http.StatusOK)
+	}
 }
 
 func testConfig() ServerConfig {

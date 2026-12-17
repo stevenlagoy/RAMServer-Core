@@ -97,7 +97,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	}
 
 	s := &Server{cfg: cfg}
-	var mounted http.Handler // Cloud server /v1/ on main port
+	var mounted http.Handler // Cloud server /admin/v1/ on main port
 	if cfg.Deployment.Mode == config.ModeCloud {
 		mounted = adminHandler
 	} else {
@@ -196,7 +196,7 @@ func newAdminHandler(cfg Config, hub *server.Hub, logs *LogRing) (http.Handler, 
 		logs = admin.NewLogRing(a.LogLines)
 	}
 	if cloud {
-		log.Println("Admin API enabled on the main port at /v1/")
+		log.Println("Admin API enabled on the main port at /admin/v1/")
 	}
 	return admin.NewHandler(admin.Options{
 		Tokens:  tokens,
