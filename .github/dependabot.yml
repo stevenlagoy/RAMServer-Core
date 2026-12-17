@@ -1,0 +1,45 @@
+
+version: 2
+
+updates:
+  # Go module dependencies
+  - package-ecosystem: gomod
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Indiana/Indianapolis
+    open-pull-requests-limit: 5
+    labels:
+      - area: devops
+    commit-message:
+      prefix: deps
+
+  # GitHub Actions used by repository workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Indiana/Indianapolis
+    open-pull-requests-limit: 5
+    labels:
+      - area: devops
+    commit-message:
+      prefix: ci
+
+  # Docker base images
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Indiana/Indianapolis
+    open-pull-requests-limit: 3
+    labels:
+      - area: devops
+    commit-message:
+      prefix: docker
