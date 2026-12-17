@@ -61,10 +61,30 @@ Complete this section for a client or featured-client proposal.
 - [ ] Identifies game and protocol version
 - [ ] Includes conformance evidence, where available
 
+## AI assistance and author verification
+
+- [ ] No AI assistance
+- [ ] Research, brainstorming, or explanation
+- [ ] Generated or modified implementation code
+- [ ] Generated or modified tests
+- [ ] Generated or modified documentation
+- [ ] AI-assisted code review
+
+Describe any important design decisions, assumptions, or edge cases that reviewers should pay particular attention to. Identify areas where additional review or explanation would be useful.
+
+The author is responsible for understanding, testing, and maintaining all submitted changes, regardless of AI assistance.
+
 ## Follow-up work and known limitations
 
 List anything intentionally left incomplete.
 
-## Issue
+## Pre-merge checklist
 
-Refs #
+- [ ] The PR contains one coherent purpose.
+- [ ] All review comments have been addressed or explicitly deferred.
+- [ ] Relevant tests have been added or updated.
+- [ ] Relevant documentation has been updated.
+- [ ] Known limitations and follow-up issues have been recorded.
+- [ ] The issue and project board reflect the final status.
+- [ ] The PR description accurately reflects the final changes.
+- [ ] No unrelated, temporary, or debugging files remain.

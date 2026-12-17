@@ -1,19 +1,22 @@
-# To add a codeowner, add an entry according to the following format:
-# path/to/directory @GitHubUser OR user@email.com
 
-# Default owner for everything in the repo. Will always be requested for reviews on pull requests
-# unless a later match takes precedence.
-*                                   @stevenlagoy
+# RAMServer-Core code ownership
+#
+# Owners are automatically requested when a non-draft PR changes
+# files matching their paths. More specific rules override broader ones.
+#
+# All listed owners must have write access to the repository.
 
-# Quality and Release
-/.github/workflows/                 @AidanMayo
-/server/**/*_test.go                @AidanMayo
+# Quality and release engineering
+/.github/                         @AidanMayo
+/server/**/*_test.go              @AidanMayo
+/server/Dockerfile                @AidanMayo
+/cloudbuild.yaml                  @AidanMayo
+/docker-compose.yml               @AidanMayo
+/docker-compose.admin.yml         @AidanMayo
+/.dockerignore                    @AidanMayo
 
-# Protocol
-/proto/                             @jonehayd
+# Protocol design
+/proto/                           @jonehayd
 
-# Game clients
-/games/chess/compiled_client/       @JacobHeffelmire @AidanMayo
-/games/chess/interpreted_client/    @jonehayd @stevenlagoy
-/games/gofish/web_client/           @stevenlagoy @AidanMayo
-/games/gofish/systems_client/       @jonehayd @JacobHeffelmire
+# Server implementation and networking
+/server/                          @JacobHeffelmire

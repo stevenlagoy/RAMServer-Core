@@ -1,4 +1,4 @@
-
+# RAMServer-Core/.github/workflows/ci.yml
 name: CI
 
 on:
@@ -6,157 +6,37 @@ on:
     branches:
       - '**'
   pull_request:
-    branches: [main]
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   proto:
     name: Protocol lint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+
       - uses: bufbuild/buf-action@v1
         with:
           setup_only: true
-      - run: sudo apt-get update && sudo apt-get install -y diffutils
-      - run: buf lint
-      - run: buf format --diff --exit-code
+
+      - name: Lint protocol definitions
+        run: buf lint
+
+      - name: Check protocol formatting
+        run: buf format --diff --exit-code
 
   server:
     name: Go server
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-          cache-dependency-path: server/go.sum
-
-      - uses: bufbuild/buf-action@v1
-        with:
-          setup_only: true
-
-      - name: Generate protobuf code
-        run: buf generate
-        working-directory: .
-
-      - name: Check formatting
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-
-      - name: Run go vet
-        run: go vet ./...
-
-      - name: Build
-        run: go build ./...
-
-      - name: Run tests
-        run: go test -race -coverprofile=coverage.out ./...
-
-      - name: Upload coverage
-        uses: actions/upload-artifact@v4
-        with:
-          name: server-coverage
-          path: server/coverage.out
-          retention-days: 7
-
-      - name: Warn on low test coverage
-        env:
-          COVERAGE_AMOUNT: "80"
-        run: |
-          coverage="$(go tool cover -func=coverage.out | awk '$1 == "total:" {gsub(/%/, "", $3); print $3}')"
-          if [[ -z "$coverage" ]]; then
-            echo "::error::Could not determine coverage total"
-            exit 1
-          fi
-
-          python - "$coverage" "$COVERAGE_AMOUNT" <<'PY'
-          import sys
-
-          coverage = float(sys.argv[1])
-          threshold = float(sys.argv[2])
-
-          if coverage < threshold:
-              message = (
-                  f"Total test coverage is {coverage:.1f}%, "
-                  f"below threshold {threshold:.0f}%."
-              )
-              print(f"::warning title=Low test coverage::{message}")
-          else:
-              print(
-                  f"Total test coverage is {coverage:.1f}%, "
-                  f"above threshold {threshold:.0f}%."
-              )
-          PY
-
-      - name: Run benchmarking
-        run: go test ./rulesets/chess -run '^$' -bench '^BenchmarkLegalActions$' -benchmem -count=5 -outputdir=. -cpuprofile=cpu.prof -memprofile=mem.prof
-
-      - name: Upload performance profiles
-        uses: actions/upload-artifact@v4
-        with:
-          name: performance-profiles
-          path: |
-            server/cpu.prof
-            server/mem.prof
-          if-no-files-found: error
-          retention-days: 7
-
-  windows:
-    name: Windows compatibility
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: server
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.24"
-          cache-dependency-path: server/go.sum
-
-      - uses: bufbuild/buf-action@v1
-        with:
-          setup_only: true
-
-      - name: Generate protobuf code
-        run: buf generate
-        working-directory: .
-
-      - name: Check formatting
-        shell: pwsh
-        run: |
-          $files = gofmt -l .
-          if ($files) {
-            Write-Output $files
-            exit 1
-          }
-
-      - name: Run go vet
-        run: go vet ./...
-
-      - name: Build
-        run: go build ./...
-
-      - name: Run tests
-        run: go test -coverprofile="${{ runner.temp }}\coverage.out" ./...
-
-      - name: Upload Windows coverage
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-server-coverage
-          path: ${{ runner.temp }}/coverage.out
-          if-no-files-found: ignore
-          retention-days: 7
-
-  load-test:
-    name: WebSocket load test
-    runs-on: ubuntu-latest
-    needs: server
     timeout-minutes: 10
     defaults:
       run:
@@ -177,148 +57,19 @@ jobs:
         run: buf generate
         working-directory: .
 
-      - name: Build server and load generator
+      - name: Check formatting
         run: |
-          go build -o ramserver-bin ./cmd/ramserver
-          go build -o loadtest ./cmd/loadtest
-
-      - name: Set up Firestore emulator
-        uses: google-github-actions/setup-gcloud@v3
-        with:
-          project_id: ramserver-ci
-          install_components: cloud-firestore-emulator
-
-      - name: Start server and run load test
-        shell: bash
-        env:
-          RAMSERVER_DEPLOYMENT_MODE: cloud
-          RAMSERVER_PERSISTENCE_BACKEND: firestore
-          FIRESTORE_PROJECT_ID: ramserver-ci
-          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8085
-          PORT: 8080
-        run: |
-          set -euo pipefail
-
-          firestore_pid=""
-          server_pid=""
-
-          cleanup() {
-            if [[ -n "$server_pid" ]]; then
-              kill "$server_pid" 2>/dev/null || true
-              wait "$server_pid" 2>/dev/null || true
-            fi
-            if [[ -n "$firestore_pid" ]]; then
-              kill "$firestore_pid" 2>/dev/null || true
-              wait "$firestore_pid" 2>/dev/null || true
-            fi
-          }
-          trap cleanup EXIT
-
-          gcloud emulators firestore start --host-port=127.0.0.1:8085 > firestore-emulator.log 2>&1 &
-          firestore_pid=$!
-
-          emulator_ready=false
-          for attempt in {1..30}; do
-            if timeout 1 bash -c '</dev/tcp/127.0.0.1/8085' 2>/dev/null; then
-              emulator_ready=true
-              break
-            fi
-
-            if ! kill -0 "$firestore_pid" 2>/dev/null; then
-              echo "Firestore emulator exited during startup:"
-              sed -n '1,200p' firestore-emulator.log
-              exit 1
-            fi
-
-            sleep 1
-          done
-
-          if [[ "$emulator_ready" != true ]]; then
-            echo "Firestore emulator did not become ready:"
-            sed -n '1,200p' firestore-emulator.log
+          files="$(gofmt -l .)"
+          if [[ -n "$files" ]]; then
+            echo "$files"
             exit 1
           fi
 
-          ./ramserver-bin > server.log 2>&1 &
-          server_pid=$!
+      - name: Run go vet
+        run: go vet ./...
 
-          ready=false
-          for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
-              ready=true
-              break
-            fi
+      - name: Build
+        run: go build ./...
 
-            if ! kill -0 "$server_pid" 2>/dev/null; then
-              echo "ramserver exited during startup:"
-              sed -n '1,200p' server.log
-              exit 1
-            fi
-
-            sleep 1
-          done
-
-          if [[ "$ready" != true ]]; then
-            echo "ramserver did not become ready:"
-            sed -n '1,200p' server.log
-            exit 1
-          fi
-
-          ./loadtest --target ws://127.0.0.1:8080/connect --clients 4 --duration 30s
-
-      - name: Upload load-test output
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: load-test-results
-          path: |
-            server/server.log
-            server/firestore-emulator.log
-            server/loadtest-results.json
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Warn on performance regression
-        env:
-          BASELINE_FILE: performance-baseline.json
-          RESULT_FILE: loadtest-results.json
-          MAX_REGRESSION_PERCENT: "25"
-        run: |
-          python - <<'PY'
-          import json
-          import os
-
-          with open(os.environ["BASELINE_FILE"], encoding="utf-8") as f:
-              baseline = json.load(f)["action_latency_ms"]["p95"]
-
-          with open(os.environ["RESULT_FILE"], encoding="utf-8") as f:
-              current = json.load(f)["action_latency_ms"]["p95"]
-
-          threshold = baseline * (
-              1 + float(os.environ["MAX_REGRESSION_PERCENT"]) / 100
-          )
-
-          if current > threshold:
-              print(
-                  f"::warning title=Performance regression::"
-                  f"p95 action latency is {current:.2f} ms; baseline is "
-                  f"{baseline:.2f} ms (threshold {threshold:.2f} ms)."
-              )
-          else:
-              print(
-                  f"p95 action latency: {current:.2f} ms; "
-                  f"baseline: {baseline:.2f} ms"
-              )
-          PY
-
-  docker:
-    name: Docker image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: server/Dockerfile
-          push: false
+      - name: Run tests
+        run: go test ./...

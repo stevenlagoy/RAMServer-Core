@@ -1,0 +1,150 @@
+# RAMServer-Core/.github/workflows/integration.yml
+name: Integration
+
+on:
+  pull_request:
+    branches: [dev, main]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-race:
+    name: Go tests with race detection
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: server/go.sum
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+
+      - name: Generate protobuf code
+        run: buf generate
+        working-directory: .
+
+      - name: Run tests with race detection and coverage
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-coverage
+          path: server/coverage.out
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Warn on low test coverage
+        if: success()
+        env:
+          COVERAGE_THRESHOLD: "80"
+        run: |
+          coverage="$(go tool cover -func=coverage.out |
+            awk '$1 == "total:" {gsub(/%/, "", $3); print $3}')"
+
+          if [[ -z "$coverage" ]]; then
+            echo "::error::Could not determine coverage total"
+            exit 1
+          fi
+
+          python - "$coverage" "$COVERAGE_THRESHOLD" <<'PY'
+          import sys
+
+          coverage = float(sys.argv[1])
+          threshold = float(sys.argv[2])
+
+          if coverage < threshold:
+              print(
+                  "::warning title=Low test coverage::"
+                  f"Total coverage is {coverage:.1f}%, "
+                  f"below the {threshold:.0f}% target."
+              )
+          else:
+              print(
+                  f"Total coverage is {coverage:.1f}%, "
+                  f"meeting the {threshold:.0f}% target."
+              )
+          PY
+
+  windows:
+    name: Windows compatibility
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: server/go.sum
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+
+      - name: Generate protobuf code
+        run: buf generate
+        working-directory: .
+
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l .
+          if ($files) {
+            Write-Output $files
+            exit 1
+          }
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Run tests
+        run: go test -coverprofile="${{ runner.temp }}\coverage.out" ./...
+
+      - name: Upload Windows coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-server-coverage
+          path: ${{ runner.temp }}/coverage.out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: server/Dockerfile
+          push: false
