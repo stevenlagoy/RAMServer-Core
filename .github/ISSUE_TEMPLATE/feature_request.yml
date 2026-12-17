@@ -1,12 +1,12 @@
 name: Feature request
 description: Propose a new capability or improvement.
 title: "[Feature]: "
-labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
         Describe the desired outcome and why it matters. A proposal is not a commitment to implement the feature.
+
   - type: textarea
     id: summary
     attributes:
@@ -15,6 +15,7 @@ body:
       placeholder: As a ..., I want ..., so that ...
     validations:
       required: true
+
   - type: textarea
     id: motivation
     attributes:
@@ -22,6 +23,7 @@ body:
       description: What limitation or user problem motivates this request?
     validations:
       required: true
+
   - type: textarea
     id: users
     attributes:
@@ -29,6 +31,7 @@ body:
       description: Who benefits, and in what situations?
     validations:
       required: true
+
   - type: textarea
     id: impact
     attributes:
@@ -36,6 +39,7 @@ body:
       description: Discuss expected effects on server core, protocol, clients, persistence, security, compatibility, and operations. Mark areas that do not apply.
     validations:
       required: true
+
   - type: textarea
     id: acceptance
     attributes:
@@ -46,6 +50,7 @@ body:
         - [ ] ...
     validations:
       required: true
+
   - type: textarea
     id: alternatives
     attributes:

@@ -1,31 +1,53 @@
 name: Bug report
 description: Report a reproducible defect.
 title: "[Bug]: "
-labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Report unexpected behavior in RAMServer-Core or its tooling. Include enough information to reproduce and investigate the problem. Remove secrets and sensitive information from all submitted content.
+
   - type: textarea
     id: summary
     attributes:
       label: Bug summary
-      description: What happened, and what did you expect?
+      description: What happened, and what did you expect to happen instead?
     validations:
       required: true
+
   - type: input
     id: version
     attributes:
       label: Version or commit
-      description: Release tag or commit SHA.
+      description: Release tag, version number, or commit SHA.
     validations:
       required: true
+
   - type: textarea
     id: reproduce
     attributes:
       label: Steps to reproduce
+      description: Provide the smallest sequence of steps that reliably demonstrates the defect.
       placeholder: |
         1. ...
         2. ...
+        3. ...
     validations:
       required: true
+
+  - type: dropdown
+    id: reproducibility
+    attributes:
+      label: Reproducibility
+      description: How consistently does this issue occur?
+      options:
+        - Every time
+        - Intermittently
+        - Only occurred once
+        - Unable to reproduce reliably
+    validations:
+      required: true
+
   - type: textarea
     id: environment
     attributes:
@@ -33,10 +55,19 @@ body:
       description: OS, Go/runtime version, Docker version, deployment type, and relevant configuration (with secrets removed).
     validations:
       required: true
+
   - type: textarea
     id: logs
     attributes:
-      label: Logs or screenshots
-      description: Remove credentials, tokens, and personal information before posting.
+      label: Logs, screenshots, or other evidence
+      description: Include relevant error messages, logs, screenshots, or other evidence that helps demonstrate the problem. Remove credentials, tokens, and personal information.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Include relevant workarounds, related issues, suspected causes, or other information that may help investigate the defect.
     validations:
       required: false
