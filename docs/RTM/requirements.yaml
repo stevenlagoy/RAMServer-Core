@@ -1,0 +1,854 @@
+schema_version: 1
+description: Requirements transcribed from the RTM workbook.
+records:
+- id: FR-1
+  summary: Validate every player action against the current authoritative game state before applying it.
+  priority_scope: MVP
+  subsystem: Match/action validation
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-2
+  summary: Reject and log client-submitted actions that are illegal in the current game state.
+  priority_scope: MVP
+  subsystem: Match/action validation; audit
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-14
+  - AC-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-3
+  summary: Broadcast the updated permitted state to all match participants after a validated action.
+  priority_scope: MVP
+  subsystem: Protocol/network broadcast
+  owner: Hayden Jones
+  test_ids:
+  - UT-07
+  - UT-14
+  - UT-15
+  - AC-03
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-4
+  summary: Expose a documented wire protocol that lets a conforming client in any language connect and play a full
+    match.
+  priority_scope: MVP
+  subsystem: Protocol/client interoperability
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  - UT-16
+  - AC-01
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Protocol docs and protobuf exist; four independently written client implementations/full-match conformance
+    are not evidenced in this repo.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-5
+  summary: Provide a game-agnostic interface so a new game can be added without modifying transport, session, or
+    persistence layers.
+  priority_scope: MVP
+  subsystem: Game plugin architecture
+  owner: Steven LaGoy
+  test_ids:
+  - UT-11
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-6
+  summary: Persist each completed or terminated match with IDs, game, participants, ordered actions, seed, result,
+    sequence, and termination reason.
+  priority_scope: MVP
+  subsystem: Persistence
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - UT-10
+  - UT-14
+  - AC-08
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Persistence tests cover match save/rollback; verify persisted fields (especially seed) against the requirement.
+    Current persistence docs indicate seed is not persisted in the record.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-7
+  summary: Authenticate a connecting client before allowing it to submit match actions.
+  priority_scope: MVP
+  subsystem: Authentication/protocol
+  owner: Hayden Jones
+  test_ids:
+  - UT-04
+  - UT-07
+  - UT-16
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-8
+  summary: Exchange protocol versions during handshake and reject incompatible versions with an ErrorResponse.
+  priority_scope: MVP
+  subsystem: Protocol handshake
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  - UT-04
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-9
+  summary: Allow authenticated clients to create sessions and list/join open sessions by ID.
+  priority_scope: MVP
+  subsystem: Session/network API
+  owner: Hayden Jones
+  test_ids:
+  - UT-04
+  - UT-07
+  - UT-16
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-10
+  summary: Enforce each game's participant limits and roles; reject joins that exceed limits.
+  priority_scope: MVP
+  subsystem: Session/network API
+  owner: Hayden Jones
+  test_ids:
+  - UT-04
+  - UT-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-11
+  summary: Bind participants to server-issued identities and derive the acting player from the connection identity.
+  priority_scope: MVP
+  subsystem: Identity/security
+  owner: Hayden Jones
+  test_ids:
+  - UT-04
+  - UT-07
+  - AC-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-12
+  summary: Reject and log messages invalid for the connection's current state.
+  priority_scope: MVP
+  subsystem: Protocol state machine
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  - UT-04
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-13
+  summary: Start matches when game start conditions are met and send role, initial state, and current turn to each
+    participant.
+  priority_scope: MVP
+  subsystem: Match/session lifecycle
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-13
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-14
+  summary: Send each participant only their permitted state view; never disclose hidden state or premature seeds.
+  priority_scope: MVP
+  subsystem: Game views/security
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-13
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-15
+  summary: Enforce turn order and return a distinct error for out-of-turn actions.
+  priority_scope: MVP
+  subsystem: Turn validation
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-16
+  summary: Sequence actions and state updates; reject and log duplicate, replayed, or stale actions.
+  priority_scope: MVP
+  subsystem: Protocol sequencing/session
+  owner: Hayden Jones
+  test_ids:
+  - UT-05
+  - UT-09
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-17
+  summary: Perform randomness on the server and record the seed for replay; do not disclose it before match end.
+  priority_scope: MVP
+  subsystem: Persistence/randomness audit
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - UT-12
+  - UT-13
+  - AC-08
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-18
+  summary: Send MatchResult to all participants when a game reaches a terminal state.
+  priority_scope: MVP
+  subsystem: Match lifecycle
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-13
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-19
+  summary: Support game-defined non-move actions such as resignation and draw offers where declared.
+  priority_scope: MVP
+  subsystem: Ruleset/action handling
+  owner: Steven LaGoy
+  test_ids:
+  - UT-12
+  - UT-13
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-20
+  summary: Detect dead connections through heartbeats and apply the game's declared disconnect policy.
+  priority_scope: MVP (confirm scope)
+  subsystem: Connection lifecycle
+  owner: Hayden Jones
+  test_ids:
+  - UT-06
+  - UT-07
+  - UT-08
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-21
+  summary: Notify remaining participants of a leave, disconnect, or forfeit.
+  priority_scope: MVP
+  subsystem: Connection/session lifecycle
+  owner: Aidan Mao
+  test_ids:
+  - UT-04
+  - UT-06
+  - UT-07
+  - UT-08
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-22
+  summary: Reject/log malformed, oversized, and unknown-type frames without crashing; close repeat offenders.
+  priority_scope: MVP
+  subsystem: Transport/framing
+  owner: Aidan Mao
+  test_ids:
+  - UT-03
+  - UT-07
+  - AC-05
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-23
+  summary: Return ErrorResponse with stable error code and human-readable text.
+  priority_scope: MVP
+  subsystem: Protocol/error semantics
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  - UT-04
+  - UT-16
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-24
+  summary: Register games by identifier and select a game at session creation.
+  priority_scope: MVP
+  subsystem: Game registry
+  owner: Steven LaGoy
+  test_ids:
+  - UT-11
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-25
+  summary: Require each game to declare metadata and behave deterministically for the same state, action, and seed.
+  priority_scope: MVP
+  subsystem: Game interface/rulesets
+  owner: Steven LaGoy
+  test_ids:
+  - UT-11
+  - UT-12
+  - UT-13
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-26
+  summary: Log every received action with timestamp, identity, session/match IDs, and rejection reason; persist
+    accepted actions.
+  priority_scope: MVP
+  subsystem: Audit/persistence
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - UT-10
+  - UT-17
+  - AC-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-28
+  summary: Retrieve a persisted match and seed by ID through a protocol request and replay it to reproduce its final
+    state.
+  priority_scope: MVP in original SRS; scope decision required
+  subsystem: Persistence/replay
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - AC-08
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: 'Known gap: persistence interface can retrieve records, but current client protocol does not expose persisted-match
+    retrieval/replay by ID. Session match history is in-memory.'
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-29
+  summary: Read server configuration (listen address, timeouts, database path, log level) from environment variables.
+  priority_scope: MVP
+  subsystem: Operations/configuration
+  owner: Aidan Mao
+  test_ids:
+  - UT-01
+  - UT-17
+  - AC-06
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-30
+  summary: Shut down gracefully, completing in-flight persistence and notifying connected clients.
+  priority_scope: MVP
+  subsystem: Operations/lifecycle
+  owner: Aidan Mao
+  test_ids:
+  - UT-01
+  - UT-06
+  - AC-06
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-31
+  summary: Each client displays state, role, turn, readable errors, disables out-of-turn input, and shows final
+    result.
+  priority_scope: MVP
+  subsystem: Client UX/conformance
+  owner: Aidan Mao
+  test_ids:
+  - UT-16
+  - AC-01
+  - AC-02
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: No independent Java/Python/other language client applications were found in the current repository tree;
+    current included interactive client is Go leanclient.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-32
+  summary: Assign each client a stable client ID that persists across connections and matches.
+  priority_scope: MVP
+  subsystem: Identity/data persistence
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-04
+  - UT-08
+  - UT-09
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-33
+  summary: Return a session to between-matches state after a match so participants can rematch without reconnecting.
+  priority_scope: MVP
+  subsystem: Session lifecycle
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-14
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-34
+  summary: Allow participants to leave; close sessions with no participants or after configured idleness.
+  priority_scope: MVP
+  subsystem: Session lifecycle
+  owner: Steven LaGoy
+  test_ids:
+  - UT-04
+  - UT-06
+  - UT-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-35
+  summary: Start a match only when game conditions and required participant readiness are satisfied.
+  priority_scope: MVP
+  subsystem: Readiness/match lifecycle
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-13
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-36
+  summary: Allow clients to list registered games and retrieve game metadata.
+  priority_scope: MVP
+  subsystem: Protocol/game discovery
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  - UT-04
+  - UT-11
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: FR-37
+  summary: Allow players to enter a server address/display name, create or join a session, and confirm readiness.
+  priority_scope: MVP
+  subsystem: Client UX/conformance
+  owner: Aidan Mao
+  test_ids:
+  - UT-16
+  - AC-01
+  - AC-02
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: No player-facing client applications were found in the current repository tree; needs independent-client
+    evidence or an agreed scope change.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-1
+  summary: LAN server-to-client broadcast latency <=200 ms at p95, measured in integration tests.
+  priority_scope: Performance
+  subsystem: Performance verification
+  owner: Aidan Mao
+  test_ids:
+  - UT-15
+  - AC-03
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: Current loadtest reports end-to-end action latency, not isolated server-to-client broadcast latency. Add
+    a dedicated measurement.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-2
+  summary: Action validation and application completes within 50 ms for Chess and Go Fish.
+  priority_scope: Performance
+  subsystem: Performance verification
+  owner: Aidan Mao
+  test_ids:
+  - UT-12
+  - UT-13
+  - UT-15
+  - AC-04
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: Chess benchmark exists; no equivalent Go Fish validation/apply benchmark was identified.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-3
+  summary: MVP supports at least 2 concurrent sessions with 4 clients; stretch target is 10 sessions and 20 clients.
+  priority_scope: Capacity
+  subsystem: Load/capacity
+  owner: Aidan Mao
+  test_ids:
+  - UT-15
+  - AC-09
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Current loadtest is bounded to 2 or 4 clients; verify 4-client/two-session scenario. 10 sessions/20 clients
+    stretch is not supported by current tool.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-4
+  summary: Detect a dead connection within 15 seconds.
+  priority_scope: Reliability
+  subsystem: Heartbeat/timeout
+  owner: Aidan Mao
+  test_ids:
+  - UT-07
+  - UT-08
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-5
+  summary: Malformed input never crashes the server; verify with a frame-parser fuzz test.
+  priority_scope: Reliability
+  subsystem: Fuzz/adversarial
+  owner: Aidan Mao
+  test_ids:
+  - UT-03
+  - AC-05
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: Frame boundary tests exist, but no Fuzz* target was found in the current test tree.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-6
+  summary: 'A match persistence write is atomic: a crash leaves either the full record or none.'
+  priority_scope: Reliability
+  subsystem: Persistence integrity
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - UT-10
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-7
+  summary: Matches in progress are lost at restart unless the reconnection stretch goal is implemented.
+  priority_scope: Reliability / documented behavior
+  subsystem: Restart/persistence behavior
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-06
+  - UT-08
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Requirement describes expected data-loss behavior on restart unless reconnection is implemented. Current
+    reconnect tests are in-memory; explicitly test/document restart behavior.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-8
+  summary: The server trusts no client-supplied identity or state; authority derives from server-held state.
+  priority_scope: Security
+  subsystem: Authoritative state/security
+  owner: Steven LaGoy
+  test_ids:
+  - UT-05
+  - UT-12
+  - UT-13
+  - AC-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-9
+  summary: Cap frame size (e.g. 64 KiB) and limit per-connection message rate.
+  priority_scope: Security
+  subsystem: Transport limits
+  owner: Aidan Mao
+  test_ids:
+  - UT-03
+  - UT-07
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-10
+  summary: MVP traffic is unencrypted TCP; TLS is required before cloud deployment.
+  priority_scope: Security / deployment gate
+  subsystem: Transport/deployment security
+  owner: Hayden Jones
+  test_ids:
+  - AC-06
+  - AC-11
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Hosted endpoint uses WSS/HTTPS, but preserve deployment evidence showing TLS termination and production
+    configuration.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-11
+  summary: No credentials/secrets are committed; containers run as non-root.
+  priority_scope: Security / release
+  subsystem: Repository/container audit
+  owner: Aidan Mao
+  test_ids:
+  - UT-01
+  - UT-17
+  - AC-11
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-12
+  summary: Server and all clients run identically on Windows and Linux.
+  priority_scope: Portability
+  subsystem: Cross-platform verification
+  owner: Aidan Mao
+  test_ids:
+  - AC-06
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: CI runs on ubuntu-latest; no Windows CI matrix was observed. Manual Windows run evidence is needed.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-13
+  summary: One docker compose up command starts the server on Windows or Linux; clients run natively.
+  priority_scope: Portability / deployment
+  subsystem: Docker/OS verification
+  owner: Aidan Mao
+  test_ids:
+  - UT-01
+  - AC-06
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-14
+  summary: Adding a game changes no code in transport, session, or persistence packages.
+  priority_scope: Extensibility
+  subsystem: Plugin architecture regression
+  owner: Steven LaGoy
+  test_ids:
+  - UT-11
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-15
+  summary: Protocol is versioned; buf breaking runs in CI; breaking changes are announced before PR.
+  priority_scope: Interoperability
+  subsystem: Protocol/CI
+  owner: Hayden Jones
+  test_ids:
+  - UT-02
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs:
+  - .github/workflows/ci.yml
+- id: NFR-16
+  summary: Client pairs independently implement protocol and each client passes the conformance suite.
+  priority_scope: Language independence
+  subsystem: Cross-language conformance
+  owner: Aidan Mao
+  test_ids:
+  - AC-01
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: No cross-language client conformance suite was found in the current repository tree.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-17
+  summary: gofmt, go vet, golangci-lint, buf lint pass in CI; validation/state-transition code has >=80% coverage.
+  priority_scope: Maintainability
+  subsystem: CI/coverage
+  owner: Aidan Mao
+  test_ids:
+  - AC-06
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: CI runs gofmt, go vet, Go tests with coverage, and Buf lint/format; golangci-lint is not in the inspected
+    workflow, and 80% coverage is not enforced there.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs:
+  - .github/workflows/ci.yml
+- id: NFR-18
+  summary: All randomness is seeded so tests are deterministic.
+  priority_scope: Testability
+  subsystem: Determinism
+  owner: Steven LaGoy
+  test_ids:
+  - UT-11
+  - UT-12
+  - UT-13
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-19
+  summary: Every accepted or rejected action appears in structured logs with timestamp and identity.
+  priority_scope: Auditability
+  subsystem: Audit logging
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-17
+  - AC-07
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Admin/logring tests exist; explicitly verify action-level structured records include all required fields.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-20
+  summary: A new player can connect, join, and make a first move without reading protocol documentation.
+  priority_scope: Usability
+  subsystem: Usability/acceptance
+  owner: Aidan Mao
+  test_ids:
+  - AC-01
+  - AC-02
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: Requires a usability walkthrough with a new player and client UI; not verifiable from server tests alone.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-21
+  summary: Protocol documentation is sufficient to write a conforming client without reading server source and is
+    updated with protocol changes.
+  priority_scope: Documentation
+  subsystem: Documentation review/conformance
+  owner: Steven LaGoy
+  test_ids:
+  - UT-02
+  - AC-01
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-22
+  summary: Only gameplay data, client IDs, and display names are stored; no sensitive user data is collected/stored.
+  priority_scope: Privacy
+  subsystem: Data inventory/privacy
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - UT-17
+  - AC-07
+  implementation_assessment: Partial / confirm against criterion
+  verification_status: Not Run / Not independently verified
+  notes: Review persisted schema and representative records; do not infer privacy compliance from schema existence
+    alone.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-23
+  summary: The server runs identically on every teammate's development machine.
+  priority_scope: Maintainability / portability
+  subsystem: Team environment verification
+  owner: Aidan Mao
+  test_ids:
+  - UT-01
+  - AC-06
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-24
+  summary: 'Sessions are isolated: an error or disconnect in one session does not affect another.'
+  priority_scope: Reliability
+  subsystem: Session isolation
+  owner: Hayden Jones
+  test_ids:
+  - UT-05
+  - UT-06
+  - UT-07
+  - AC-09
+  implementation_assessment: Implementation evidence exists; verify
+  verification_status: Not Run / Not independently verified
+  notes: null
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
+- id: NFR-25
+  summary: Database is a single file; average match record is under 10 KB; retention is configurable.
+  priority_scope: Footprint
+  subsystem: Storage/retention
+  owner: Jacob Heffelmire
+  test_ids:
+  - UT-09
+  - AC-10
+  implementation_assessment: Known gap / additional evidence required
+  verification_status: Not Run / Not independently verified
+  notes: No explicit record-size measurement or configurable retention acceptance test identified.
+  source: 'Requirements Specification, pp. 16–21; updated repo copy: docs/REQUIREMENTS-SPECIFICATION.md'
+  evidence_refs: []
