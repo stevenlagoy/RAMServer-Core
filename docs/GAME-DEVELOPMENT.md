@@ -460,7 +460,7 @@ A client developer should be able to implement the game from its README and the 
 ## Related documentation
 
 - [Protocol](PROTOCOL.md)
-- [Client Development](CLIENT-DEVELOPMENT.md)
+- [Client Development](client-development-guide.md)
 - [Message Framing](FRAMING.md)
 - [WebSocket Transport](WEBSOCKET.md)
 - [Server Operators](SERVER-OPERATORS.md)

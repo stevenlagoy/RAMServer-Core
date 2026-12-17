@@ -147,7 +147,7 @@ When reconnecting, establish a new WebSocket connection and perform the protocol
 
 If the player resumes while still belonging to a session, the server sends the current session state after authentication.
 
-See [Client Development](CLIENT-DEVELOPMENT.md) for client-side connection and reconnection responsibilities.
+See [Client Development](client-development-guide.md) for client-side connection and reconnection responsibilities.
 
 ## Closing a connection
 
@@ -187,7 +187,7 @@ A conforming WebSocket client should:
 |---|---|
 | [Wire Protocol](PROTOCOL.md) | Protocol messages, authentication, and session lifecycle |
 | [Message Framing](FRAMING.md) | Frame format, size limits, and heartbeat encoding |
-| [Client Development](CLIENT-DEVELOPMENT.md) | Client architecture, implementation, and conformance |
+| [Client Development](client-development-guide.md) | Client architecture, implementation, and conformance |
 | [Configuration](CONFIGURATION.md) | Listener and allowed-origin configuration |
 | [Security](SECURITY.md) | Authentication and deployment security boundaries |
 | [Persistence](PERSISTENCE.md) | Match storage and recovery behavior |

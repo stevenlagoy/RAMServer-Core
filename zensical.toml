@@ -44,7 +44,7 @@ nav = [
   ] },
   { "Client Development" = [
     "client-development/index.md",
-    "CLIENT-DEVELOPMENT.md",
+    "client-development-guide.md",
     "FEATURED-CLIENTS.md",
   ] },
   { "Operations" = [

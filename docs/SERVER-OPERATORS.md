@@ -79,7 +79,7 @@ wss://ramserver-core.cloud.run/connect
 
 Browser clients should use secure WebSocket (`wss://`) when connecting to a publicly hosted HTTPS service. Non-browser clients can connect without an `Origin` header.
 
-See [WebSocket Transport](WEBSOCKET.md), [Wire Protocol](PROTOCOL.md), and [Client Development](CLIENT-DEVELOPMENT.md) for connection and protocol details.
+See [WebSocket Transport](WEBSOCKET.md), [Wire Protocol](PROTOCOL.md), and [Client Development](client-development-guide.md) for connection and protocol details.
 
 ## Configuration
 
