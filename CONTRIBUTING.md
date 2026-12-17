@@ -82,12 +82,60 @@ The project uses issue-based development and pull-request review.
 3. Create a branch using the repository's branch naming convention.
 4. Make a focused change.
 5. Add or update tests and documentation.
-6. Run the relevant local checks.
-7. Open a pull request referencing the issue.
-8. Address review feedback.
-9. Merge only after required approvals and checks pass.
+6. Update RTM records when the change affects documented requirements, test traceability, verification decisions, or tracked gaps.
+7. Run the relevant local checks.
+8. Open a pull request referencing the issue.
+9. Address review feedback.
+10. Merge only after required approvals and checks pass.
 
 For the original team workflow, branch ownership and approval requirements are documented in [Team Policies](docs/TEAM-POLICIES.md). Repository maintainers may adapt those internal policies for external contributors; the active branch protection and pull request checks are authoritative.
+
+## Requirements Traceability Matrix
+
+The project maintains a Requirements Traceability Matrix (RTM) under `docs/rtm/`. Its YAML files are the canonical source of requirements, test-case relationships, and tracked gaps. CSV and Excel files under `build/rtm/` are generated exports.
+
+RTM updates are expected when a contribution changes:
+
+- A documented functional or nonfunctional requirement.
+- The tests or evidence associated with a requirement.
+- An implementation assessment or requirement verification decision.
+- A tracked implementation, testing, or verification gap.
+
+When adding or changing tests, update the appropriate `UT-*` or `AC-*` record in `docs/rtm/test-cases.yaml` when the test changes documented coverage or evidence. Update its `linked_requirements` and evidence references as appropriate.
+
+Go tests do not require custom RTM annotations or requirement metadata in their source code. The YAML RTM records the relationship between test cases and requirements.
+
+A test passing does not automatically mark a requirement as verified. Requirement-level verification status must remain an explicit decision supported by evidence.
+
+### Local RTM checks
+
+Install the RTM tooling dependencies from the repository root:
+
+```sh
+python -m pip install -r scripts/requirements-rtm.txt
+```
+
+Run the validation and test-reference checks:
+
+```sh
+python scripts/rtm.py validate
+python scripts/rtm.py check-tests
+```
+
+If RTM YAML files have changed, regenerate the committed exports:
+
+```sh
+python scripts/rtm.py export-csv --output-dir build/rtm/csv
+python scripts/rtm.py export-xlsx --output build/rtm/RAMServer-Core-RTM.xlsx
+```
+
+The equivalent PowerShell and Bash wrappers are available at `scripts/rtm.ps1` and `scripts/rtm.sh`.
+
+Local RTM checks are recommended before pushing changes, but they are not a prerequisite for opening a pull request. GitHub Actions automatically validates RTM structure, checks automated test references, regenerates exports, and detects stale tracked exports.
+
+Warnings about manual or descriptive evidence that cannot be checked automatically do not necessarily indicate invalid RTM data. Review any missing-reference errors and ensure the RTM accurately reflects the submitted changes.
+
+See [RTM Documentation](docs/rtm/README.md) for the complete schema, commands, and verification conventions.
 
 ## Branch naming
 
@@ -127,6 +175,7 @@ A pull request should:
 - List known limitations and follow-up work.
 - Include tests for new behavior and regression tests for bug fixes.
 - Update relevant documentation.
+- Update RTM records and generated exports when applicable.
 - Avoid unrelated refactoring.
 
 For a ruleset contribution, also satisfy [Game Contribution](docs/GAME-CONTRIBUTION.md). For a client proposal, satisfy [Client Development](docs/CLIENT-DEVELOPMENT.md).
@@ -155,6 +204,8 @@ Tests should cover behavior, not merely implementation details. Depending on the
 - Integration tests for the full client request through server validation and broadcast.
 - Adversarial tests for malformed, illegal, spoofed, out-of-turn, or replayed actions.
 - Cross-language conformance tests for client implementations.
+
+RTM validation and application testing are separate CI responsibilities. A passing RTM workflow does not establish that application tests pass, and passing application CI does not establish that the RTM is current.
 
 ## Review and acceptance
 
