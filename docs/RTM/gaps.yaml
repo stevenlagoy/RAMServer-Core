@@ -1,0 +1,159 @@
+schema_version: 1
+description: Defects and gaps transcribed from the RTM workbook.
+records:
+  - id: GAP-01
+    type: Scope / implementation
+    requirement_ids:
+      - FR-28
+    description: Persisted match retrieval and deterministic replay by ID are not exposed through the current client protocol. Existing session history is in-memory; persistence seed is not currently stored in match records.
+    severity: High
+    owner: Jacob Heffelmire
+    status: Needs team decision
+    verification_needed: Inspect persistence model and protocol; determine whether FR-28 is retained, deferred, or removed by approved SRS revision.
+    resolution: Record approved scope change or implement protocol retrieval/replay.
+    evidence: docs/PERSISTENCE.md; server/internal/persistence/*; server/internal/transport/codec_test.go
+    unresolved_requirement_ids: []
+
+  - id: GAP-02
+    type: Client deliverable
+    requirement_ids:
+      - FR-4
+      - FR-31
+      - FR-37
+      - NFR-16
+      - NFR-20
+    description: Current repository tree contains a Go leanclient/testing utility, but no four independently written client applications in distinct languages or dedicated conformance suite.
+    severity: High
+    owner: Aidan Mao
+    status: Needs team decision
+    verification_needed: Inventory external/client repositories and demonstrate one complete match per independent client, including illegal and out-of-turn actions.
+    resolution: Attach client repository links/build versions and per-client conformance evidence, or formally revise scope.
+    evidence: Repository tree; server/cmd/leanclient
+    unresolved_requirement_ids: []
+
+  - id: GAP-03
+    type: Performance verification
+    requirement_ids:
+      - FR-3
+      - NFR-1
+    description: Current loadtest action latency is end-to-end client-observed action completion, not a broadcast-only p95 measurement.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Add timestamped broadcast-to-client-receipt measurement and run on a documented LAN setup.
+    resolution: Record sample count, p95, host/network setup, and report artifact.
+    evidence: docs/TESTING.md; server/cmd/loadtest
+    unresolved_requirement_ids: []
+
+  - id: GAP-04
+    type: Performance verification
+    requirement_ids:
+      - NFR-2
+    description: Chess benchmark exists; no Go Fish validation/application timing benchmark was identified.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Add a Go Fish benchmark and confirm measurement isolates validation/application.
+    resolution: Record benchmark output for both games and compare to 50 ms criterion.
+    evidence: server/rulesets/chess/chess_test.go; server/rulesets/gofish/gofish_test.go
+    unresolved_requirement_ids: []
+
+  - id: GAP-05
+    type: Reliability verification
+    requirement_ids:
+      - FR-22
+      - NFR-5
+    description: Frame parser has malformed/oversize unit tests, but no Go fuzz target was found in the current test tree.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Add FuzzReadFrame (or equivalent), run for a stated duration, and retain output.
+    resolution: Record fuzz command, duration, corpus, and result.
+    evidence: server/internal/transport/framing_test.go
+    unresolved_requirement_ids: []
+
+  - id: GAP-06
+    type: Capacity verification
+    requirement_ids:
+      - NFR-3
+      - NFR-24
+    description: Current CI load test runs two clients for 30 seconds. The utility supports 2 or 4 clients; verify that 4-client mode demonstrates two concurrent independent sessions. Stretch target 10/20 is not supported.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Run 4-client scenario and inspect session count; decide whether stretch capacity is in scope.
+    resolution: Attach JSON report and document whether stretch goal was attempted or deferred.
+    evidence: server/cmd/loadtest/main.go; .github/workflows/ci.yml
+    unresolved_requirement_ids: []
+
+  - id: GAP-07
+    type: Cross-platform verification
+    requirement_ids:
+      - NFR-12
+      - NFR-13
+      - NFR-23
+    description: CI workflow inspected runs on ubuntu-latest; no Windows CI matrix was observed.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Run build, tests, Docker Compose smoke test, and clients on Windows; capture OS/toolchain versions.
+    resolution: Attach Windows output and Linux CI run evidence.
+    evidence: .github/workflows/ci.yml; scripts/dev.ps1; scripts/dev.sh
+    unresolved_requirement_ids: []
+
+  - id: GAP-08
+    type: CI/coverage
+    requirement_ids:
+      - NFR-17
+    description: CI runs gofmt, go vet, tests with coverage, and Buf lint/format. The inspected workflow does not run golangci-lint or enforce >=80% coverage on validation/state-transition code.
+    severity: Medium
+    owner: Aidan Mao
+    status: Open
+    verification_needed: Decide whether to add golangci-lint and a scoped coverage threshold; measure the relevant packages.
+    resolution: Attach coverage report and CI configuration evidence.
+    evidence: .github/workflows/ci.yml
+    unresolved_requirement_ids: []
+
+  - id: GAP-09
+    type: Auditability
+    requirement_ids:
+      - FR-26
+      - NFR-19
+    description: Need explicit evidence that every accepted/rejected action produces structured log fields including timestamp, identity, session/match IDs, and rejection reason.
+    severity: Medium
+    owner: Jacob Heffelmire
+    status: Open
+    verification_needed: Exercise accepted, illegal, out-of-turn, and spoofed actions; inspect captured logs.
+    resolution: Attach representative redacted log output and automated assertions if available.
+    evidence: server/internal/admin/logring_test.go; server/internal/admin/http_test.go
+    unresolved_requirement_ids: []
+
+  - id: GAP-10
+    type: Storage footprint
+    requirement_ids:
+      - FR-6
+      - NFR-25
+    description: No explicit evidence yet for average match record <10 KB or configurable retention behavior.
+    severity: Medium
+    owner: Jacob Heffelmire
+    status: Open
+    verification_needed: Generate representative matches, measure persisted record sizes, and test retention configuration.
+    resolution: Record dataset size, method, results, and retention test.
+    evidence: server/internal/persistence/store_test.go; server/internal/persistence/migrations/001_init.sql
+    unresolved_requirement_ids: []
+
+  - id: GAP-12
+    type: Scope / requirement integrity
+    requirement_ids:
+      - FR-20
+      - NFR-4
+      - NFR-7
+    description: The original scope lists reconnection/session resume as optional, while FR-20 describes heartbeat/disconnect policy and NFR-7 describes expected restart data loss unless reconnection is implemented. Current reconnect tests exist.
+    severity: Medium
+    owner: Hayden Jones
+    status: Needs team decision
+    verification_needed: Confirm whether reconnection is now included in MVP and align requirement priority and acceptance criteria.
+    resolution: Mark as MVP or stretch consistently across SRS, RTM, and test plan.
+    evidence: Requirements Specification, pp. 9–10, 19–20; server/internal/server/server_reconnect_test.go
+    unresolved_requirement_ids: []
+    
