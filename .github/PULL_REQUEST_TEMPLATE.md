@@ -78,6 +78,13 @@ The author is responsible for understanding, testing, and maintaining all submit
 
 List anything intentionally left incomplete.
 
-## Issue
+## Pre-merge checklist
 
-Refs #
+- [ ] The PR contains one coherent purpose.
+- [ ] All review comments have been addressed or explicitly deferred.
+- [ ] Relevant tests have been added or updated.
+- [ ] Relevant documentation has been updated.
+- [ ] Known limitations and follow-up issues have been recorded.
+- [ ] The issue and project board reflect the final status.
+- [ ] The PR description accurately reflects the final changes.
+- [ ] No unrelated, temporary, or debugging files remain.
