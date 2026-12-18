@@ -1,6 +1,8 @@
 package cardgames
 
-import "slices"
+import (
+	"slices"
+)
 
 // Zones a trick-taking phase uses
 type TrickZones struct{ Hands, Trick, Won ZoneSpec }
@@ -61,6 +63,10 @@ func MustFollow[S comparable](suitOf func(TokenID) S) ActionFilter {
 		}
 		return following
 	}
+}
+
+func Static[S comparable](suitOf func(TokenID) S) func(TokenID) S {
+	return suitOf
 }
 
 // Play after dealer leads first trick, and winners lead after that

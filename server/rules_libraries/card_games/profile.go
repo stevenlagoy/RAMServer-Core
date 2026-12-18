@@ -3,21 +3,18 @@ package cardgames
 import "github.com/stevenlagoy/ramserver-core/server/game"
 
 /* Full set of features which defines one game. */
-type Profile[T TokenSpec[any]] struct {
+type Profile struct {
+	Name         string
 	Participants ParticipantRules
-	Deck         DeckSpec[any, T]
-	Zones        []Zone
+	Deck         Deck
+	Zones        []ZoneSpec
 	Setup        []SetupStep
 	Phases       []Phase
 	Scoring      ScoringRule
-	Termination  any // TerminationRule
+	MatchEnd     MatchEndRule
 }
 
-func NewProfile[T TokenSpec[any]](gameID string) Profile[T] {
-	return Profile[T]{}
-}
-
-func Build[T TokenSpec[any]](p Profile[T]) game.Game {
+func MustBuild(p Profile) game.Game {
 	return &game.StubGame{}
 }
 
