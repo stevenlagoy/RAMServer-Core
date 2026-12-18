@@ -1,6 +1,6 @@
 # RAMServer-Core
 
-![RAMServer-Core Logo](docs/branding/RAMServer-Core%20Logo.png)
+![RAMServer-Core Logo](docs/assets/branding/RAMServer-Core%20Logo.png)
 
 **A reusable, authoritative multiplayer server core for turn-based games.**
 
