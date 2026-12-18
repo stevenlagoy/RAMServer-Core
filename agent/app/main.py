@@ -1,22 +1,39 @@
 import logging
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from app.config import get_settings
 from app.logging_config import configure_logging
+from app.github.router import router as github_router
+from app.github.service import GitHubService
 
 settings = get_settings()
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     configure_logging()
 
     logger = logging.getLogger(__name__)
     logger.info("Starting %s v%s", settings.app_name, settings.app_version)
 
-    yield
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        app.state.github_http_client = client
+
+        if settings.github_app_id and settings.github_private_key:
+            app.state.github_service = GitHubService(
+                settings.github_app_id,
+                settings.github_private_key,
+                client,
+            )
+            logger.info("GitHub App integration initialized")
+        else:
+            app.state.github_service = None
+            logger.warning("GitHub App authentication is not configured")
+
+        yield
 
     logger.info("Shutting down %s", settings.app_name)
 
@@ -28,6 +45,8 @@ app = FastAPI(
     debug=settings.debug,
     lifespan=lifespan,
 )
+
+app.include_router(github_router)
 
 
 @app.get("/healthz")

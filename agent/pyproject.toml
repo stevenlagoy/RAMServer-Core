@@ -7,6 +7,7 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "pydantic-settings",
+    "PyJWT[crypto]>=2.10,<3.0",
 ]
 
 [project.optional-dependencies]
