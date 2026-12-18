@@ -58,7 +58,7 @@ func TestServerServesHealthCheckAndWebSocket(t *testing.T) {
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK || string(body) != "ok" {
+	if resp.StatusCode != http.StatusOK || string(body) != "RAMServer-Core is running!" {
 		t.Fatalf("health check = %d %q", resp.StatusCode, body)
 	}
 }
