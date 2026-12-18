@@ -76,6 +76,10 @@ nav = [
     "project/team-policies.md",
   ] },
 
+  { "Assets" = [
+    "assets/branding/index.md",
+  ] },
+
   { "Repository Resources" = [
     { "README" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/README.md" },
     { "Contributing" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/CONTRIBUTING.md" },
