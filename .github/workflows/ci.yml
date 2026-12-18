@@ -29,30 +29,71 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
           cache-dependency-path: server/go.sum
+
       - uses: bufbuild/buf-action@v1
         with:
           setup_only: true
+
       - name: Generate protobuf code
         run: buf generate
         working-directory: .
+
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
       - name: Run go vet
         run: go vet ./...
+
       - name: Build
         run: go build ./...
+
       - name: Run tests
         run: go test -race -coverprofile=coverage.out ./...
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
         with:
           name: server-coverage
           path: server/coverage.out
+          retention-days: 7
+
+      - name: Warn on low test coverage
+        env:
+          COVERAGE_AMOUNT: "80"
+        run: |
+          coverage="$(go tool cover -func=coverage.out | awk '$1 == "total:" {gsub(/%/, "", $3); print $3}')"
+          if [[ -z "$coverage" ]]; then
+            echo "::error::Could not determine coverage total"
+            exit 1
+          fi
+
+          python - "$coverage" "$COVERAGE_AMOUNT" <<'PY'
+          import sys
+
+          coverage = float(sys.argv[1])
+          threshold = float(sys.argv[2])
+
+          if coverage < threshold:
+              message = (
+                  f"Total test coverage is {coverage:.1f}%, "
+                  f"below threshold {threshold:.0f}%."
+              )
+              print(f"::warning title=Low test coverage::{message}")
+          else:
+              print(
+                  f"Total test coverage is {coverage:.1f}%, "
+                  f"above threshold {threshold:.0f}%."
+              )
+          PY
+
       - name: Run benchmarking
         run: go test ./rulesets/chess -run '^$' -bench '^BenchmarkLegalActions$' -benchmem -count=5 -outputdir=. -cpuprofile=cpu.prof -memprofile=mem.prof
+
       - name: Upload performance profiles
         uses: actions/upload-artifact@v4
         with:
@@ -61,6 +102,55 @@ jobs:
             server/cpu.prof
             server/mem.prof
           if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows compatibility
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: server/go.sum
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+
+      - name: Generate protobuf code
+        run: buf generate
+        working-directory: .
+
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $files = gofmt -l .
+          if ($files) {
+            Write-Output $files
+            exit 1
+          }
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Run tests
+        run: go test -coverprofile="${{ runner.temp }}\coverage.out" ./...
+
+      - name: Upload Windows coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-server-coverage
+          path: ${{ runner.temp }}/coverage.out
+          if-no-files-found: ignore
           retention-days: 7
 
   load-test:
@@ -73,25 +163,31 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
           cache-dependency-path: server/go.sum
+
       - uses: bufbuild/buf-action@v1
         with:
           setup_only: true
+
       - name: Generate protobuf code
         run: buf generate
         working-directory: .
+
       - name: Build server and load generator
         run: |
           go build -o ramserver-bin ./cmd/ramserver
           go build -o loadtest ./cmd/loadtest
+
       - name: Set up Firestore emulator
         uses: google-github-actions/setup-gcloud@v3
         with:
           project_id: ramserver-ci
           install_components: cloud-firestore-emulator
+
       - name: Start server and run load test
         shell: bash
         env:
@@ -105,6 +201,7 @@ jobs:
 
           firestore_pid=""
           server_pid=""
+
           cleanup() {
             if [[ -n "$server_pid" ]]; then
               kill "$server_pid" 2>/dev/null || true
@@ -126,15 +223,18 @@ jobs:
               emulator_ready=true
               break
             fi
+
             if ! kill -0 "$firestore_pid" 2>/dev/null; then
-              echo "Firestore emulator exited during startup; firestore-emulator.log:"
+              echo "Firestore emulator exited during startup:"
               sed -n '1,200p' firestore-emulator.log
               exit 1
             fi
+
             sleep 1
           done
+
           if [[ "$emulator_ready" != true ]]; then
-            echo "Firestore emulator did not become ready; firestore-emulator.log:"
+            echo "Firestore emulator did not become ready:"
             sed -n '1,200p' firestore-emulator.log
             exit 1
           fi
@@ -150,7 +250,7 @@ jobs:
             fi
 
             if ! kill -0 "$server_pid" 2>/dev/null; then
-              echo "ramserver exited during startup; server.log:"
+              echo "ramserver exited during startup:"
               sed -n '1,200p' server.log
               exit 1
             fi
@@ -159,12 +259,12 @@ jobs:
           done
 
           if [[ "$ready" != true ]]; then
-            echo "ramserver did not become ready; server.log:"
+            echo "ramserver did not become ready:"
             sed -n '1,200p' server.log
             exit 1
           fi
 
-          ./loadtest --target ws://127.0.0.1:8080/connect --clients 2 --duration 30s
+          ./loadtest --target ws://127.0.0.1:8080/connect --clients 4 --duration 30s
 
       - name: Upload load-test output
         if: always()
@@ -216,6 +316,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: docker/build-push-action@v6
         with:
           context: .

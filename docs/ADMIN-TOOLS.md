@@ -15,6 +15,8 @@ Cloud Run is the primary hosted deployment. Port `8081` is used only by the opti
 
 HTTP is used for the administration API because it provides clear request/response operations, status codes, JSON responses, bearer authentication, TLS support, and straightforward command-line tooling. Administration should not be added to the player protocol or game WebSocket framing.
 
+For deployment and environment-variable details, see [Configuration](CONFIGURATION.md) and [Server Operators](SERVER-OPERATORS.md).
+
 ## Security model
 
 - Cloud Run exposes the service over HTTPS.
@@ -26,6 +28,8 @@ HTTP is used for the administration API because it provides clear request/respon
 - Staging and production have separate URLs and separate in-memory state.
 
 Never commit an administrator token or the maintained hash file. If a token is exposed, revoke it and issue a new token.
+
+See [Security](SECURITY.md) for the broader server security model and reporting guidance.
 
 ## Administrator quick start
 
