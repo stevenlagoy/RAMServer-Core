@@ -51,3 +51,6 @@ data/
 
 # Release binaries
 dist/
+
+# Generated Zensical website
+/site/

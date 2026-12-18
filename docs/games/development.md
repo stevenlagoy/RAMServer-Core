@@ -459,8 +459,8 @@ A client developer should be able to implement the game from its README and the 
 
 ## Related documentation
 
-- [Protocol](PROTOCOL.md)
-- [Client Development](CLIENT-DEVELOPMENT.md)
-- [Message Framing](FRAMING.md)
-- [WebSocket Transport](WEBSOCKET.md)
-- [Server Operators](SERVER-OPERATORS.md)
+- [Protocol](../protocol/wire-protocol.md)
+- [Client Development](../clients/development.md)
+- [Message Framing](../protocol/framing.md)
+- [WebSocket Transport](../protocol/websocket.md)
+- [Server Operators](../server/operations.md)

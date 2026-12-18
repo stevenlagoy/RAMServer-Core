@@ -1,5 +1,14 @@
 # syntax=docker/dockerfile:1
 
+# Build the documentation site.
+FROM python:3.12-slim AS docs
+WORKDIR /src
+COPY scripts/requirements-docs.txt ./scripts/requirements-docs.txt
+RUN pip install --no-cache-dir -r scripts/requirements-docs.txt
+COPY zensical.toml ./
+COPY docs/ docs/
+RUN zensical build --strict
+
 FROM --platform=$BUILDPLATFORM bufbuild/buf:1.73.0 AS buf
 FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
 COPY --from=buf /usr/local/bin/buf /usr/local/bin/buf
@@ -16,6 +25,8 @@ RUN buf generate
 
 # Copy the rest of the server code
 COPY server/ server/
+# Overlay the generated documentation onto the embedded-site package.
+COPY --from=docs /src/site/ ./server/internal/site/static/
 WORKDIR /src/server
 ARG TARGETOS
 ARG TARGETARCH

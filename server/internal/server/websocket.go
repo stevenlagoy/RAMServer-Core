@@ -10,6 +10,7 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/internal/admin"
 	"github.com/stevenlagoy/ramserver-core/server/internal/persistence"
 	"github.com/stevenlagoy/ramserver-core/server/internal/session"
+	"github.com/stevenlagoy/ramserver-core/server/internal/site"
 	"github.com/stevenlagoy/ramserver-core/server/internal/transport"
 )
 
@@ -56,17 +57,15 @@ func NewWebSocketHandler(
 	}
 	mux := http.NewServeMux()
 
-	// Health endpoint
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
+	mux.Handle("/", site.Handler())
+
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("RAMServer-Core is running"))
+		_, _ = w.Write([]byte("RAMServer-Core is running!"))
 	})
+
 	if adminHandler != nil {
-		mux.Handle("/v1/", adminHandler)
+		mux.Handle("/admin/v1/", adminHandler)
 	}
 
 	// Websocket endpoint

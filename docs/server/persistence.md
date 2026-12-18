@@ -8,7 +8,7 @@ RAMServer persists terminated match records using either an embedded SQLite data
 
 Persistence covers completed or otherwise terminated matches. It does not provide durable storage for live sessions or unfinished game state.
 
-For the complete list of environment variables, defaults, and deployment settings, see [Configuration](CONFIGURATION.md).
+For the complete list of environment variables, defaults, and deployment settings, see [Configuration](configuration.md).
 
 ## Local SQLite
 
@@ -185,7 +185,7 @@ Choose the database location carefully; changing it later is not trivial.
 
 Use a dedicated service account with least-privilege access. Do not package service-account key files in the container. Cloud Run's attached service account provides credentials to the Firestore SDK.
 
-The deployment configuration must set the Firestore backend and project ID. See [Configuration](CONFIGURATION.md) and the repository's Cloud Build configuration for the deployed environment.
+The deployment configuration must set the Firestore backend and project ID. See [Configuration](configuration.md) and the repository's Cloud Build configuration for the deployed environment.
 
 ### Instance limitations
 
@@ -267,4 +267,4 @@ Regular local development and Docker Compose should continue to use SQLite unles
 - Define a retention policy for completed match records.
 - Do not point SQLite at a Cloud Storage FUSE mount. It does not provide the locking and file-system semantics SQLite expects.
 
-For environment variables, deployment modes, and backend selection, see [Configuration](CONFIGURATION.md).
+For environment variables, deployment modes, and backend selection, see [Configuration](configuration.md).

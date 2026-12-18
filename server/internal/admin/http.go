@@ -34,14 +34,14 @@ type authedHandler func(w http.ResponseWriter, r *http.Request, admin string)
 func NewHandler(o Options) http.Handler {
 	a := &api{opts: o, throttle: newThrottle(5, time.Minute, 5*time.Minute)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/whoami", a.auth(a.whoami))
-	mux.HandleFunc("GET /v1/sessions", a.auth(a.listSessions))
-	mux.HandleFunc("GET /v1/sessions/{id}", a.auth(a.getSession))
-	mux.HandleFunc("POST /v1/sessions/{id}/close", a.auth(a.closeSession))
-	mux.HandleFunc("GET /v1/connections", a.auth(a.listConnections))
-	mux.HandleFunc("POST /v1/connections/{id}/close", a.auth(a.closeConnection))
-	mux.HandleFunc("GET /v1/logs", a.auth(a.logs))
-	mux.HandleFunc("GET /v1/metrics", a.auth(a.metrics))
+	mux.HandleFunc("GET /admin/v1/whoami", a.auth(a.whoami))
+	mux.HandleFunc("GET /admin/v1/sessions", a.auth(a.listSessions))
+	mux.HandleFunc("GET /admin/v1/sessions/{id}", a.auth(a.getSession))
+	mux.HandleFunc("POST /admin/v1/sessions/{id}/close", a.auth(a.closeSession))
+	mux.HandleFunc("GET /admin/v1/connections", a.auth(a.listConnections))
+	mux.HandleFunc("POST /admin/v1/connections/{id}/close", a.auth(a.closeConnection))
+	mux.HandleFunc("GET /admin/v1/logs", a.auth(a.logs))
+	mux.HandleFunc("GET /admin/v1/metrics", a.auth(a.metrics))
 	return mux
 }
 

@@ -53,7 +53,22 @@ func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	req, err := http.NewRequest(http.MethodGet, srv.URL+"/v1/whoami", nil)
+	rootResp, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	defer rootResp.Body.Close()
+
+	if rootResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET / returned status %d, want %d",
+			rootResp.StatusCode, http.StatusOK)
+	}
+	if !strings.HasPrefix(rootResp.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("GET / Content-Type = %q, want text/html",
+			rootResp.Header.Get("Content-Type"))
+	}
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/admin/v1/whoami", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +87,16 @@ func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
 	}
 	if body["admin"] != "alice" {
 		t.Fatalf("whoami admin = %q, want alice", body["admin"])
+	}
+
+	healthResp, err := http.Get(srv.URL + "/health")
+	if err != nil {
+		t.Fatalf("GET /health: %v", err)
+	}
+	defer healthResp.Body.Close()
+
+	if healthResp.StatusCode != http.StatusOK {
+		t.Errorf("GET /health returned status %d, want %d", healthResp.StatusCode, http.StatusOK)
 	}
 }
 

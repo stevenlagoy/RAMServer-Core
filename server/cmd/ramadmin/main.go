@@ -198,7 +198,7 @@ func (c *cli) dispatch(args []string) error {
 	cmd, rest := args[0], args[1:]
 	switch cmd {
 	case "whoami":
-		return c.simple("GET", "/v1/whoami", nil, func(v map[string]any) string {
+		return c.simple("GET", "/admin/v1/whoami", nil, func(v map[string]any) string {
 			return fmt.Sprintf("authenticated as %s", clean(fmt.Sprint(v["admin"]), 64))
 		})
 	case "sessions":
@@ -213,7 +213,7 @@ func (c *cli) dispatch(args []string) error {
 			return usageError("usage: ramadmin close-session <id> [reason]")
 		}
 		body, _ := json.Marshal(map[string]string{"reason": strings.Join(rest[1:], " ")})
-		return c.simple("POST", "/v1/sessions/"+url.PathEscape(rest[0])+"/close", body, func(map[string]any) string {
+		return c.simple("POST", "/admin/v1/sessions/"+url.PathEscape(rest[0])+"/close", body, func(map[string]any) string {
 			return "closed session " + clean(rest[0], 80)
 		})
 	case "connections":
@@ -225,7 +225,7 @@ func (c *cli) dispatch(args []string) error {
 		if len(rest) != 1 {
 			return usageError("usage: ramadmin close-conn <id>")
 		}
-		return c.simple("POST", "/v1/connections/"+url.PathEscape(rest[0])+"/close", nil, func(map[string]any) string {
+		return c.simple("POST", "/admin/v1/connections/"+url.PathEscape(rest[0])+"/close", nil, func(map[string]any) string {
 			return "closed connection " + clean(rest[0], 80)
 		})
 	case "logs":
@@ -310,7 +310,7 @@ func age(t time.Time) string {
 }
 
 func (c *cli) sessions() error {
-	data, err := c.call("GET", "/v1/sessions", nil)
+	data, err := c.call("GET", "/admin/v1/sessions", nil)
 	if err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (c *cli) sessions() error {
 }
 
 func (c *cli) session(id string) error {
-	data, err := c.call("GET", "/v1/sessions/"+url.PathEscape(id), nil)
+	data, err := c.call("GET", "/admin/v1/sessions/"+url.PathEscape(id), nil)
 	if err != nil {
 		return err
 	}
@@ -362,7 +362,7 @@ func (c *cli) session(id string) error {
 }
 
 func (c *cli) connections() error {
-	data, err := c.call("GET", "/v1/connections", nil)
+	data, err := c.call("GET", "/admin/v1/connections", nil)
 	if err != nil {
 		return err
 	}
@@ -397,7 +397,7 @@ func (c *cli) logs(args []string) error {
 	if *grep != "" {
 		q.Set("contains", *grep)
 	}
-	data, err := c.call("GET", "/v1/logs?"+q.Encode(), nil)
+	data, err := c.call("GET", "/admin/v1/logs?"+q.Encode(), nil)
 	if err != nil {
 		return err
 	}
@@ -416,7 +416,7 @@ func (c *cli) logs(args []string) error {
 }
 
 func (c *cli) metrics() error {
-	data, err := c.call("GET", "/v1/metrics", nil)
+	data, err := c.call("GET", "/admin/v1/metrics", nil)
 	if err != nil {
 		return err
 	}

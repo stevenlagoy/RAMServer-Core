@@ -72,7 +72,7 @@ Firestore requires a project ID from `FIRESTORE_PROJECT_ID` or `GOOGLE_CLOUD_PRO
 
 The pending directory defaults to a directory named `pending` beside the configured database file. Relative paths resolve from the server process's working directory.
 
-See [Persistence](PERSISTENCE.md) for database layout, recovery behavior, backups, and Firestore deployment requirements.
+See [Persistence](persistence.md) for database layout, recovery behavior, backups, and Firestore deployment requirements.
 
 ### Administration
 
@@ -89,7 +89,7 @@ The administration listener is disabled when `RAMSERVER_ADMIN_ADDR` is empty. Ke
 
 The token file contains administrator names and token hashes, not personal bearer tokens. Keep it outside source control and restrict filesystem permissions.
 
-See [Administration Tools](ADMIN-TOOLS.md) for token management, listener setup, and API usage.
+See [Administration Tools](administration.md) for token management, listener setup, and API usage.
 
 ### Browser origins and game registration
 
@@ -100,7 +100,7 @@ See [Administration Tools](ADMIN-TOOLS.md) for token management, listener setup,
 
 Origin entries are comma-separated and whitespace around entries is removed. Empty entries are ignored.
 
-Use explicit trusted origins in production. The supported Origin policy and its security implications are documented in [Security](SECURITY.md).
+Use explicit trusted origins in production. The supported Origin policy and its security implications are documented in [Security](../security/implementation.md).
 
 The stub game is intended for testing and development, not ordinary production use.
 
@@ -198,7 +198,7 @@ To override settings, add them to the Compose service environment or provide the
 
 Do not remove the named volume when restarting or recreating the service if its match records must be preserved.
 
-See [Server Operators](SERVER-OPERATORS.md) and [Persistence](PERSISTENCE.md) for deployment and storage guidance.
+See [Server Operators](operations.md) and [Persistence](persistence.md) for deployment and storage guidance.
 
 ## Google Cloud Run
 
@@ -224,12 +224,12 @@ The Cloud Run deployment should keep a single maximum instance while active sess
 
 For the deployed service, also configure the appropriate administrator secret and browser-origin policy. Avoid embedding credentials or secret values in the service definition or repository.
 
-See [Server Operators](SERVER-OPERATORS.md), [Persistence](PERSISTENCE.md), and [Security](SECURITY.md) for the related deployment requirements.
+See [Server Operators](operations.md), [Persistence](persistence.md), and [Security](../security/implementation.md) for the related deployment requirements.
 
 ## Related documentation
 
-- [Server Operators](SERVER-OPERATORS.md) — deployment, operations, and recovery.
-- [Persistence](PERSISTENCE.md) — SQLite, Firestore, match records, and recovery.
-- [Administration Tools](ADMIN-TOOLS.md) — administrator access and API.
-- [Security](SECURITY.md) — Origin policy, authentication, and security responsibilities.
-- [WebSocket Transport](WEBSOCKET.md) — connection and transport behavior.
+- [Server Operators](operations.md) — deployment, operations, and recovery.
+- [Persistence](persistence.md) — SQLite, Firestore, match records, and recovery.
+- [Administration Tools](administration.md) — administrator access and API.
+- [Security](../security/implementation.md) — Origin policy, authentication, and security responsibilities.
+- [WebSocket Transport](../protocol/websocket.md) — connection and transport behavior.

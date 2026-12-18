@@ -43,7 +43,7 @@ func env(m map[string]string) func(string) string { return func(k string) string
 func TestSessionsTableCleansTerminalEscapes(t *testing.T) {
 	sessions, _ := json.Marshal([]admin.SessionInfo{{ID: "session-1", Game: "chess", Status: "waiting", Members: []admin.MemberInfo{{PlayerID: "p1"}}}})
 	members, _ := json.Marshal(admin.SessionInfo{ID: "session-1", Members: []admin.MemberInfo{{PlayerID: "p1", DisplayName: "\x1b]0;pwned\x07evil\nname"}}})
-	srv, _ := fakeAPI(t, map[string]string{"GET /v1/sessions": string(sessions), "GET /v1/sessions/session-1": string(members)})
+	srv, _ := fakeAPI(t, map[string]string{"GET /admin/v1/sessions": string(sessions), "GET /admin/v1/sessions/session-1": string(members)})
 	e := env(map[string]string{"RAMSERVER_ADMIN_TOKEN": "ramadm_test", "RAMSERVER_ADMIN_URL": srv.URL})
 
 	var out, errOut bytes.Buffer
@@ -60,7 +60,7 @@ func TestSessionsTableCleansTerminalEscapes(t *testing.T) {
 }
 
 func TestRequestsCarryTheBearerTokenAndBody(t *testing.T) {
-	srv, seen := fakeAPI(t, map[string]string{"POST /v1/sessions/s%2F1/close": `{"ok":true}`, "POST /v1/sessions/s1/close": `{"ok":true}`, "POST /v1/connections/conn-3/close": `{"ok":true}`})
+	srv, seen := fakeAPI(t, map[string]string{"POST /admin/v1/sessions/s%2F1/close": `{"ok":true}`, "POST /admin/v1/sessions/s1/close": `{"ok":true}`, "POST /admin/v1/connections/conn-3/close": `{"ok":true}`})
 	e := env(map[string]string{"RAMSERVER_ADMIN_TOKEN": "ramadm_test", "RAMSERVER_ADMIN_URL": srv.URL})
 	var out, errOut bytes.Buffer
 	if code := run([]string{"close-session", "s1", "client", "was", "spamming"}, &out, &errOut, e); code != 0 {
@@ -70,15 +70,15 @@ func TestRequestsCarryTheBearerTokenAndBody(t *testing.T) {
 		t.Fatalf("code %d, err %q", code, errOut.String())
 	}
 	got := *seen
-	if len(got) != 2 || got[0].auth != "Bearer ramadm_test" || got[0].method != "POST" || !strings.Contains(got[0].body, "client was spamming") || got[1].path != "/v1/connections/conn-3/close" {
+	if len(got) != 2 || got[0].auth != "Bearer ramadm_test" || got[0].method != "POST" || !strings.Contains(got[0].body, "client was spamming") || got[1].path != "/admin/v1/connections/conn-3/close" {
 		t.Fatalf("unexpected requests: %+v", got)
 	}
 }
 
 func TestConnectionsAndLogsCommands(t *testing.T) {
 	srv, seen := fakeAPI(t, map[string]string{
-		"GET /v1/connections": `[]`,
-		"GET /v1/logs":        `{"lines":["line one"]}`,
+		"GET /admin/v1/connections": `[]`,
+		"GET /admin/v1/logs":        `{"lines":["line one"]}`,
 	})
 	e := env(map[string]string{"RAMSERVER_ADMIN_TOKEN": "ramadm_test", "RAMSERVER_ADMIN_URL": srv.URL})
 
@@ -91,8 +91,8 @@ func TestConnectionsAndLogsCommands(t *testing.T) {
 		t.Fatalf("logs: code %d, err %q", code, errOut.String())
 	}
 	if got := *seen; len(got) != 2 ||
-		got[0].path != "/v1/connections" ||
-		got[1].path != "/v1/logs?contains=line&n=1" {
+		got[0].path != "/admin/v1/connections" ||
+		got[1].path != "/admin/v1/logs?contains=line&n=1" {
 		t.Fatalf("unexpected requests: %+v", got)
 	}
 }
@@ -107,7 +107,7 @@ func TestServerErrorsAreReported(t *testing.T) {
 }
 
 func TestRefusesToSendTheTokenInClearTextOffLoopback(t *testing.T) {
-	srv, seen := fakeAPI(t, map[string]string{"GET /v1/whoami": `{"admin":"alice"}`})
+	srv, seen := fakeAPI(t, map[string]string{"GET /admin/v1/whoami": `{"admin":"alice"}`})
 	for _, u := range []string{"http://10.1.2.3:8081", "http://example.com:8081", "ftp://127.0.0.1:8081", "not a url"} {
 		var out, errOut bytes.Buffer
 		if code := run([]string{"whoami"}, &out, &errOut, env(map[string]string{"RAMSERVER_ADMIN_TOKEN": "ramadm_test", "RAMSERVER_ADMIN_URL": u})); code == 0 {

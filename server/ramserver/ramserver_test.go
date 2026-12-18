@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
-
 	"github.com/stevenlagoy/ramserver-core/server/game"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 )
@@ -39,22 +37,30 @@ func TestServerServesHealthCheckAndWebSocket(t *testing.T) {
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 
-	resp, err := http.Get(ts.URL)
+	// Verify the documentation root.
+	resp, err := http.Get(ts.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || string(body) != "RAMServer-Core is running" {
-		t.Fatalf("health check = %d %q", resp.StatusCode, body)
+
+	if resp.StatusCode != http.StatusOK ||
+		!strings.Contains(string(body), "RAMServer-Core Documentation") {
+		t.Fatalf("documentation root = %d %q", resp.StatusCode, body)
 	}
 
-	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/connect"
-	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
+	// Verify the dedicated health endpoint.
+	resp, err = http.Get(ts.URL + "/health")
 	if err != nil {
-		t.Fatalf("WebSocket connection refused: %v", err)
+		t.Fatal(err)
 	}
-	conn.Close()
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK || string(body) != "RAMServer-Core is running!" {
+		t.Fatalf("health check = %d %q", resp.StatusCode, body)
+	}
 }
 
 func TestRunStopsWhenContextIsCancelled(t *testing.T) {

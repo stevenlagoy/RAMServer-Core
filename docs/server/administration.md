@@ -8,14 +8,14 @@ The administration API is separate from the game protocol. Players and administr
 
 | Mode | Player transport | Admin transport | State |
 |------|------------------|-----------------|-------|
-| Cloud Run | HTTPS and WebSocket on the port supplied by Cloud Run, normally `8080` | The same HTTPS service at `/v1/*` | In memory; use one instance until state is shared |
+| Cloud Run | HTTPS and WebSocket on the port supplied by Cloud Run, normally `8080` | The same HTTPS service at `/admin/v1/*` | In memory; use one instance until state is shared |
 | Docker or VM | TCP on container port `8080` | HTTP on loopback port `8081` | In memory |
 
 Cloud Run is the primary hosted deployment. Port `8081` is used only by the optional Docker/VM listener.
 
 HTTP is used for the administration API because it provides clear request/response operations, status codes, JSON responses, bearer authentication, TLS support, and straightforward command-line tooling. Administration should not be added to the player protocol or game WebSocket framing.
 
-For deployment and environment-variable details, see [Configuration](CONFIGURATION.md) and [Server Operators](SERVER-OPERATORS.md).
+For deployment and environment-variable details, see [Configuration](configuration.md) and [Server Operators](operations.md).
 
 ## Security model
 
@@ -29,7 +29,7 @@ For deployment and environment-variable details, see [Configuration](CONFIGURATI
 
 Never commit an administrator token or the maintained hash file. If a token is exposed, revoke it and issue a new token.
 
-See [Security](SECURITY.md) for the broader server security model and reporting guidance.
+See [Security](../security/implementation.md) for the broader server security model and reporting guidance.
 
 ## Administrator quick start
 
@@ -363,16 +363,16 @@ Do not map port `8081` to a public host address. Keep it bound to `127.0.0.1`.
 
 Every route requires `Authorization: Bearer <token>`. JSON responses and status codes are:
 
-| Method and route                   | Result                                     |
-|------------------------------------|--------------------------------------------|
-| `GET /v1/whoami`                   | `{"admin":"<name>"}`                       |
-| `GET /v1/sessions`                 | Session list                               |
-| `GET /v1/sessions/{id}`            | One session, or `404`                      |
-| `POST /v1/sessions/{id}/close`     | End a session; optional `{"reason":"..."}` |
-| `GET /v1/connections`              | Connection list                            |
-| `POST /v1/connections/{id}/close`  | Close a connection                         |
-| `GET /v1/logs?n=100&contains=text` | `{"lines":[...]}`                          |
-| `GET /v1/metrics`                  | Uptime, counters, and gauges               |
+| Method and route                         | Result                                     |
+|------------------------------------------|--------------------------------------------|
+| `GET /admin/v1/whoami`                   | `{"admin":"<name>"}`                       |
+| `GET /admin/v1/sessions`                 | Session list                               |
+| `GET /admin/v1/sessions/{id}`            | One session, or `404`                      |
+| `POST /admin/v1/sessions/{id}/close`     | End a session; optional `{"reason":"..."}` |
+| `GET /admin/v1/connections`              | Connection list                            |
+| `POST /admin/v1/connections/{id}/close`  | Close a connection                         |
+| `GET /admin/v1/logs?n=100&contains=text` | `{"lines":[...]}`                          |
+| `GET /admin/v1/metrics`                  | Uptime, counters, and gauges               |
 
 Important status codes:
 

@@ -4,7 +4,7 @@ This document defines how to propose a game ruleset for inclusion in the officia
 
 Developers may implement and maintain rulesets in their own forks without upstream approval. Contributions to the official repository are subject to the review and scope requirements below.
 
-For the ruleset's technical requirements—including the `game.Game` interface, optional interfaces, implementation guidance, testing, and game-specific documentation—see [Game Development](GAME-DEVELOPMENT.md). This document covers the contribution process, not the implementation contract.
+For the ruleset's technical requirements—including the `game.Game` interface, optional interfaces, implementation guidance, testing, and game-specific documentation—see [Game Development](development.md). This document covers the contribution process, not the implementation contract.
 
 ## Contribution scope
 
@@ -32,7 +32,7 @@ If a game genuinely requires a change to the public game API, protocol, or core 
 
 Open or identify an issue describing the proposed game and its intended scope. Check existing rulesets and open proposals to avoid duplicating work.
 
-Before opening a pull request, consult [Game Development](GAME-DEVELOPMENT.md) and ensure the ruleset satisfies its implementation, testing, and documentation requirements.
+Before opening a pull request, consult [Game Development](development.md) and ensure the ruleset satisfies its implementation, testing, and documentation requirements.
 
 The pull request should:
 
@@ -51,7 +51,7 @@ Maintainers evaluate ruleset contributions for:
 
 1. **Scope:** The contribution is isolated to the new game and necessary registration or listing changes.
 2. **Architecture:** The ruleset uses the public game API without depending on internal server packages.
-3. **Correctness:** The implementation follows the contract in [Game Development](GAME-DEVELOPMENT.md).
+3. **Correctness:** The implementation follows the contract in [Game Development](development.md).
 4. **Security and authority:** The server remains authoritative over member identity, action validation, and state distribution. Participant-specific views do not disclose hidden information.
 5. **Quality:** The implementation is maintainable, deterministic where required, and adequately tested.
 6. **Documentation:** Client developers can understand and implement the game using its README and the shared protocol documentation.
@@ -69,6 +69,6 @@ A merge does not guarantee a deployment date, ongoing hosting, or continuing sup
 
 ## Related documentation
 
-- [Game Development](GAME-DEVELOPMENT.md) — ruleset interface, implementation, testing, and documentation requirements.
-- [Contributing](../CONTRIBUTING.md) — general repository contribution workflow.
-- [Protocol](PROTOCOL.md) — shared client-server protocol.
+- [Game Development](development.md) — ruleset interface, implementation, testing, and documentation requirements.
+- [Contributing](https://github.com/stevenlagoy/RAMServer-Core/blob/main/CONTRIBUTING.md) — general repository contribution workflow.
+- [Protocol](../protocol/wire-protocol.md) — shared client-server protocol.
