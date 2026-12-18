@@ -14,8 +14,8 @@ authoritative server implementation.
 - [Getting Started](getting-started/index.md)
 - [Architecture](architecture/index.md)
 - [Protocol](protocol/index.md)
-- [Game Development](game-development/index.md)
-- [Client Development](client-development/index.md)
+- [Game Development](games/development.md)
+- [Client Development](clients/development.md)
 
 ## Project Resources
 

@@ -79,7 +79,7 @@ wss://ramserver-core.cloud.run/connect
 
 Browser clients should use secure WebSocket (`wss://`) when connecting to a publicly hosted HTTPS service. Non-browser clients can connect without an `Origin` header.
 
-See [WebSocket Transport](WEBSOCKET.md), [Wire Protocol](PROTOCOL.md), and [Client Development](client-development-guide.md) for connection and protocol details.
+See [WebSocket Transport](../protocol/websocket.md), [Wire Protocol](../protocol/wire-protocol.md), and [Client Development](../clients/development.md) for connection and protocol details.
 
 ## Configuration
 
@@ -100,7 +100,7 @@ Important configuration areas include:
 
 Local operation uses SQLite. Hosted operation uses Firestore. Configure the appropriate backend explicitly for the deployment environment.
 
-For the full variable reference, defaults, validation rules, and examples, see [Configuration](CONFIGURATION.md).
+For the full variable reference, defaults, validation rules, and examples, see [Configuration](configuration.md).
 
 ### WebSocket origin policy
 
@@ -146,7 +146,7 @@ Operators should:
 
 Pending recovery files are not backups. Do not delete them until their recovery has been confirmed.
 
-See [Persistence](PERSISTENCE.md) for storage layouts, transactional behavior, recovery details, and backend-specific limitations.
+See [Persistence](persistence.md) for storage layouts, transactional behavior, recovery details, and backend-specific limitations.
 
 ## Production deployment checklist
 
@@ -192,7 +192,7 @@ Before exposing an instance to the public internet, review each of the following
 - Monitor deployment health and persistence errors.
 - Document the deployment configuration and recovery procedures for other maintainers.
 
-See [Security](SECURITY.md), [Persistence](PERSISTENCE.md), and [Administrative Tools](ADMIN-TOOLS.md) for additional operational details.
+See [Security](../security/implementation.md), [Persistence](persistence.md), and [Administrative Tools](administration.md) for additional operational details.
 
 ## Operator responsibility
 
@@ -240,7 +240,7 @@ Suggested attribution:
 
 This attribution does not replace license-required notices. Permission to use the source code under its license does not necessarily grant unrestricted rights to use project names, logos, or other branding assets.
 
-See [Branding](branding/index.md) for asset-specific guidance.
+See [Branding](../assets/branding/index.md) for asset-specific guidance.
 
 ## License and legal notices
 

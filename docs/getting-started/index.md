@@ -23,23 +23,23 @@ Clients are responsible for presenting the game interface and communicating play
 
 You can experiment with an existing hosted deployment or use one of the available featured clients.
 
-See [Featured Clients](../FEATURED-CLIENTS.md) for available implementations.
+See [Featured Clients](../clients/featured-clients.md) for available implementations.
 
 ### Client Developers
 
-If you want to build a client for RAMServer-Core, start with the [Client Development Guide](../client-development/index.md).
+If you want to build a client for RAMServer-Core, start with the [Client Development Guide](../clients/development.md).
 
 The protocol is language-neutral, so clients can be implemented independently of the server's Go implementation.
 
 ### Game Developers
 
-If you want to integrate a new game, start with the [Game Development Guide](../game-development/index.md).
+If you want to integrate a new game, start with the [Game Development Guide](../games/development.md).
 
 Game implementations provide the game-specific rules and state-management behavior through the public game interface.
 
 ### Server Operators
 
-If you want to host your own instance, start with [Installation](installation.md), then review the [Server Operator Guide](../SERVER-OPERATORS.md).
+If you want to host your own instance, start with [Installation](installation.md), then review the [Server Operator Guide](../server/operations.md).
 
 ## Requirements
 
@@ -54,6 +54,6 @@ The requirements depend on how you intend to use the project.
 ## Project Resources
 
 - [GitHub Repository](https://github.com/stevenlagoy/RAMServer-Core)
-- [Protocol Reference](../PROTOCOL.md)
+- [Protocol Reference](../protocol/wire-protocol.md)
 - [Architecture](../architecture/index.md)
-- [Configuration](../CONFIGURATION.md)
+- [Configuration](../server/configuration.md)

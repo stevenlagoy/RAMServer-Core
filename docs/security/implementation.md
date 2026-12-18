@@ -28,7 +28,7 @@ The Origin policy assumes that player authentication does not rely on ambient br
 
 Reconnect credentials are supplied explicitly in the protocol's authentication request. Clients should protect those credentials in their own storage and must not put them in URLs, logs, or cookies.
 
-See [WebSocket Transport](WEBSOCKET.md) for the connection flow and [Configuration](CONFIGURATION.md) for the Origin allowlist setting.
+See [WebSocket Transport](../protocol/websocket.md) for the connection flow and [Configuration](../server/configuration.md) for the Origin allowlist setting.
 
 ## Authentication and authorization
 
@@ -38,7 +38,7 @@ The administration API is separate from the player protocol and requires a beare
 
 Do not treat a valid connection or an allowed Origin as proof that a client is authorized to perform an operation. Authorization must be enforced by the server for each request.
 
-See [Administration Tools](ADMIN-TOOLS.md) for administrator token management and API usage.
+See [Administration Tools](../server/administration.md) for administrator token management and API usage.
 
 ## Configuration and deployment
 
@@ -53,7 +53,7 @@ Security depends on the exact release, configuration, network path, and enabled 
 - Keep dependencies and deployed releases up to date.
 - Avoid exposing optional administrative listeners to public network interfaces.
 
-See [Configuration](CONFIGURATION.md), [Server Operators](SERVER-OPERATORS.md), [Persistence](PERSISTENCE.md), and [Administration Tools](ADMIN-TOOLS.md) for operational details.
+See [Configuration](../server/configuration.md), [Server Operators](../server/operations.md), [Persistence](../server/persistence.md), and [Administration Tools](../server/administration.md) for operational details.
 
 ## Reporting a vulnerability
 

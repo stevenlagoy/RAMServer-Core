@@ -68,7 +68,7 @@ Do not place reconnect tokens in the WebSocket URL or rely on browser cookies to
 
 RAMServer authenticates clients through protocol messages after the WebSocket connection is established. A client sends its `AuthRequest` with the appropriate identity and reconnect credentials. Store reconnect tokens in application-controlled storage and send them explicitly when authenticating.
 
-See [Wire Protocol](PROTOCOL.md) for the authentication message fields and reconnect behavior.
+See [Wire Protocol](wire-protocol.md) for the authentication message fields and reconnect behavior.
 
 ## Starting the application protocol
 
@@ -85,7 +85,7 @@ The connection lifecycle is:
 
 A successful WebSocket handshake does not mean that the client is authenticated or has joined a session. Those are separate protocol stages.
 
-Every application message follows the envelope and request-response rules in the [protocol specification](PROTOCOL.md).
+Every application message follows the envelope and request-response rules in the [protocol specification](wire-protocol.md).
 
 ## Carrying frames in WebSocket messages
 
@@ -102,7 +102,7 @@ WebSocket messages carry complete framed payloads. Use binary WebSocket messages
 
 Do not confuse a WebSocket message boundary with a Protocol Buffer message type. The frame payload contains a serialized `ClientMessage` or `ServerMessage` envelope, not an unwrapped individual message.
 
-See [Message Framing](FRAMING.md) for the complete byte-level specification, including length validation and heartbeat behavior.
+See [Message Framing](framing.md) for the complete byte-level specification, including length validation and heartbeat behavior.
 
 ## Heartbeats
 
@@ -147,7 +147,7 @@ When reconnecting, establish a new WebSocket connection and perform the protocol
 
 If the player resumes while still belonging to a session, the server sends the current session state after authentication.
 
-See [Client Development](client-development-guide.md) for client-side connection and reconnection responsibilities.
+See [Client Development](../clients/development.md) for client-side connection and reconnection responsibilities.
 
 ## Closing a connection
 
@@ -185,9 +185,9 @@ A conforming WebSocket client should:
 
 | Document | Description |
 |---|---|
-| [Wire Protocol](PROTOCOL.md) | Protocol messages, authentication, and session lifecycle |
-| [Message Framing](FRAMING.md) | Frame format, size limits, and heartbeat encoding |
-| [Client Development](client-development-guide.md) | Client architecture, implementation, and conformance |
-| [Configuration](CONFIGURATION.md) | Listener and allowed-origin configuration |
-| [Security](SECURITY.md) | Authentication and deployment security boundaries |
-| [Persistence](PERSISTENCE.md) | Match storage and recovery behavior |
+| [Wire Protocol](wire-protocol.md) | Protocol messages, authentication, and session lifecycle |
+| [Message Framing](framing.md) | Frame format, size limits, and heartbeat encoding |
+| [Client Development](../clients/development.md) | Client architecture, implementation, and conformance |
+| [Configuration](../server/configuration.md) | Listener and allowed-origin configuration |
+| [Security](../security/implementation.md) | Authentication and deployment security boundaries |
+| [Persistence](../server/persistence.md) | Match storage and recovery behavior |

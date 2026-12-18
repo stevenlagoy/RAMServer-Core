@@ -81,7 +81,7 @@ For deployments using TLS, clients should use `wss://`.
 
 RAMServer-Core supports environment-based configuration for deployment-specific settings.
 
-See the [Configuration Reference](../CONFIGURATION.md) for available settings, defaults, and persistence requirements.
+See the [Configuration Reference](../server/configuration.md) for available settings, defaults, and persistence requirements.
 
 ## Hosted Deployment
 
@@ -94,7 +94,7 @@ The hosted deployment is useful for testing compatible clients without maintaini
 
 ## Next Steps
 
-- [Client Development](../client-development/index.md)
-- [Game Development](../game-development/index.md)
-- [Protocol Reference](../PROTOCOL.md)
-- [Server Operators](../SERVER-OPERATORS.md)
+- [Client Development](../clients/development.md)
+- [Game Development](../games/development.md)
+- [Protocol Reference](../protocol/wire-protocol.md)
+- [Server Operators](../server/operations.md)

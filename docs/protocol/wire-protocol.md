@@ -8,9 +8,9 @@ The protocol covers connection, authentication, session membership, readiness, g
 
 Messages use the same protocol over either TCP or WebSocket:
 
-- [Message framing](FRAMING.md) describes the byte-level frame format.
-- [WebSocket transport](WEBSOCKET.md) describes connecting over WebSocket.
-- [Client development](client-development-guide.md) describes implementing a client.
+- [Message framing](framing.md) describes the byte-level frame format.
+- [WebSocket transport](websocket.md) describes connecting over WebSocket.
+- [Client development](../clients/development.md) describes implementing a client.
 
 The authoritative schema is `proto/ramserver/v1/ramserver.proto`.
 
@@ -607,8 +607,8 @@ A session broadcast is delivered to every current member, not only the player wh
 
 ## Related documentation
 
-- [Message Framing](FRAMING.md)
-- [WebSocket Transport](WEBSOCKET.md)
-- [Client Development](client-development-guide.md)
-- [Game Development](GAME-DEVELOPMENT.md)
-- [Protocol schema](../proto/ramserver/v1/ramserver.proto)
+- [Message Framing](framing.md)
+- [WebSocket Transport](websocket.md)
+- [Client Development](../clients/development.md)
+- [Game Development](../games/development.md)
+- [Protocol schema](https://github.com/stevenlagoy/RAMServer-Core/tree/main/proto/ramserver/v1/ramserver.proto)

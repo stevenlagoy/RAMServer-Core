@@ -18,10 +18,10 @@ This section describes the security considerations, protections, and operational
 
 ## Security Documentation
 
-- [Security](../SECURITY.md) — Security architecture, policies, and implementation details.
-- [Configuration](../CONFIGURATION.md) — Security-relevant server configuration.
-- [Server Operators](../SERVER-OPERATORS.md) — Operational responsibilities and deployment considerations.
-- [Protocol](../PROTOCOL.md) — Client-server message definitions and communication behavior.
+- [Security](implementation.md) — Security architecture, policies, and implementation details.
+- [Configuration](../server/configuration.md) — Security-relevant server configuration.
+- [Server Operators](../server/operations.md) — Operational responsibilities and deployment considerations.
+- [Protocol](../protocol/wire-protocol.md) — Client-server message definitions and communication behavior.
 
 ## Security Responsibilities
 

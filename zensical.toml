@@ -1,5 +1,5 @@
 [project]
-site_name = "RAMServer-Core Documentation Library"
+site_name = "RAMServer-Core Documentation"
 site_description = "Documentation library for the RAMServer-Core authoritative multiplayer server and the RAMServer ecosystem."
 site_url = "https://ramserver-core.cloud.run/"
 site_author = "RAMServer Team"
@@ -7,7 +7,6 @@ copyright = "Copyright &copy; 2026 Steven LaGoy and RAMServer Team"
 
 repo_url = "https://github.com/stevenlagoy/RAMServer-Core"
 repo_name = "stevenlagoy/RAMServer-Core"
-edit_uri = "edit/dev/docs/"
 
 docs_dir = "docs"
 site_dir = "site"
@@ -18,54 +17,70 @@ RTM/
 """
 
 nav = [
-  { "Overview" = [
-    "index.md",
-    "PROJECT-PROPOSAL.md",
-    "REQUIREMENTS-SPECIFICATION.md",
-  ] },
+  { "Overview" = "index.md" },
+
   { "Getting Started" = [
     "getting-started/index.md",
     "getting-started/installation.md",
-    "CONFIGURATION.md",
   ] },
+
   { "Architecture" = [
     "architecture/index.md",
+    "architecture/system-overview.md",
+    "architecture/components.md",
+    "architecture/concurrency.md",
   ] },
+
   { "Protocol" = [
     "protocol/index.md",
-    "PROTOCOL.md",
-    "WEBSOCKET.md",
-    "FRAMING.md",
+    "protocol/wire-protocol.md",
+    "protocol/framing.md",
+    "protocol/websocket.md",
   ] },
+
+  { "Server" = [
+    "server/index.md",
+    "server/configuration.md",
+    "server/persistence.md",
+    "server/administration.md",
+    "server/operations.md",
+  ] },
+
   { "Game Development" = [
-    "game-development/index.md",
-    "GAME-DEVELOPMENT.md",
-    "GAME-CONTRIBUTION.md",
+    "games/index.md",
+    "games/development.md",
+    "games/contribution.md",
   ] },
+
   { "Client Development" = [
-    "client-development/index.md",
-    "client-development-guide.md",
-    "FEATURED-CLIENTS.md",
+    "clients/index.md",
+    "clients/development.md",
+    "clients/featured-clients.md",
   ] },
-  { "Operations" = [
-    "administration/index.md",
-    "SERVER-OPERATORS.md",
-    "ADMIN-TOOLS.md",
-    "PERSISTENCE.md",
-    "RELEASING.md",
-  ] },
+
   { "Security" = [
     "security/index.md",
-    "SECURITY.md",
+    "security/implementation.md",
   ] },
-  { "Development" = [
-    "TESTING.md",
-    "TEAM-POLICIES.md",
+
+  { "Engineering" = [
+    "engineering/index.md",
+    "engineering/testing.md",
+    "engineering/releasing.md",
   ] },
-  { "Project Resources" = [
-    { "Repository README" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/README.md" },
+
+  { "Project" = [
+    "project/index.md",
+    "project/proposal.md",
+    "project/requirements.md",
+    "project/team-policies.md",
+  ] },
+
+  { "Repository Resources" = [
+    { "README" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/README.md" },
     { "Contributing" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/CONTRIBUTING.md" },
     { "Code of Conduct" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/CODE_OF_CONDUCT.md" },
+    { "Security Policy" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/SECURITY.md" },
     { "License" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/LICENSE" },
     { "Notice" = "https://github.com/stevenlagoy/RAMServer-Core/blob/main/NOTICE" },
   ] },

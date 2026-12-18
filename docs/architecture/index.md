@@ -28,9 +28,8 @@ The architecture emphasizes:
 
 ## Further Reading
 
-- [Protocol](../PROTOCOL.md) — Message definitions and communication conventions.
-- [WebSocket Communication](../WEBSOCKET.md) — Connection and communication behavior.
-- [Frame Format](../FRAMING.md) — Message framing and transport-level details.
-- [Persistence](../PERSISTENCE.md) — Data storage and persistence architecture.
-- [Game Development](../GAME-DEVELOPMENT.md) — Integrating game implementations.
-- [Architecture Diagrams](../diagrams/) — Source files for system architecture and behavior diagrams.
+- [Protocol](../protocol/wire-protocol.md) — Message definitions and communication conventions.
+- [WebSocket Communication](../protocol/websocket.md) — Connection and communication behavior.
+- [Frame Format](../protocol/framing.md) — Message framing and transport-level details.
+- [Persistence](../server/persistence.md) — Data storage and persistence architecture.
+- [Game Development](../games/development.md) — Integrating game implementations.

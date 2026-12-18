@@ -7,7 +7,7 @@ other tools that communicate with the server core.
 Framing identifies the boundary and size of each message in TCP's byte
 stream. It does not define the contents of a non-empty payload. After reading
 a complete frame, pass its payload to the message parser defined by the
-[protocol reference](PROTOCOL.md). Over WebSocket, the same frames are carried inside binary messages; see [WebSocket transport](WEBSOCKET.md).
+[protocol reference](wire-protocol.md). Over WebSocket, the same frames are carried inside binary messages; see [WebSocket transport](websocket.md).
 
 ## Frame format
 
@@ -118,7 +118,7 @@ A heartbeat has no payload and is encoded as:
 
 Framing only returns payload bytes; it does not determine which message type
 they represent, validate fields, or provide message sequencing. Use the
-protocol schema and message lifecycle in [the protocol reference](PROTOCOL.md) to
+protocol schema and message lifecycle in [the protocol reference](wire-protocol.md) to
 serialize outgoing messages and parse incoming non-empty payloads. A
 successfully read frame is not necessarily a valid protocol message: report
 payload decoding or validation failures through the connection's normal
