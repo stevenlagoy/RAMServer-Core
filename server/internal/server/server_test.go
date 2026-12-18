@@ -89,14 +89,14 @@ func TestWebSocketHandlerMountsAdminAPI(t *testing.T) {
 		t.Fatalf("whoami admin = %q, want alice", body["admin"])
 	}
 
-	healthResp, err := http.Get(srv.URL + "/healthz")
+	healthResp, err := http.Get(srv.URL + "/health")
 	if err != nil {
-		t.Fatalf("GET /healthz: %v", err)
+		t.Fatalf("GET /health: %v", err)
 	}
 	defer healthResp.Body.Close()
 
 	if healthResp.StatusCode != http.StatusOK {
-		t.Errorf("GET /healthz returned status %d, want %d", healthResp.StatusCode, http.StatusOK)
+		t.Errorf("GET /health returned status %d, want %d", healthResp.StatusCode, http.StatusOK)
 	}
 }
 

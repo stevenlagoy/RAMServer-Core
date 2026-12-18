@@ -51,7 +51,7 @@ func TestServerServesHealthCheckAndWebSocket(t *testing.T) {
 	}
 
 	// Verify the dedicated health endpoint.
-	resp, err = http.Get(ts.URL + "/healthz")
+	resp, err = http.Get(ts.URL + "/health")
 	if err != nil {
 		t.Fatal(err)
 	}
