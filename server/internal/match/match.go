@@ -120,3 +120,12 @@ func (m *Match) ViewFor(memberID string) []byte {
 func (m *Match) LegalActions(memberID string) []game.ActionSpec {
 	return m.Game.LegalActions(m.State, memberID)
 }
+
+// Returns the formatted view for memberID, or the regular encoded view as a string if not supported
+func (m *Match) FormattedViewFor(memberID string) string {
+	g, ok := m.Game.(game.FormattedStateViewProvider)
+	if ok {
+		return g.FormattedViewFor(m.State, memberID)
+	}
+	return string(m.ViewFor(memberID))
+}

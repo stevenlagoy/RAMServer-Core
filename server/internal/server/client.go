@@ -323,6 +323,11 @@ func (c *Client) dispatch(ctx context.Context, msg transport.ClientMessage) {
 	case transport.KindConnect, transport.KindAuth:
 		c.Send(transport.EncodeError(msg.Sequence,
 			transport.NewError(transport.CodeInvalidState, "already authenticated")))
+	case transport.KindFormattedState:
+		if !c.inSession(msg) {
+			return
+		}
+		c.Send(transport.EncodeFormattedStateUpdate(msg.Sequence, c.session.FormattedViewFor(c.ID)))
 	default:
 		c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeMalformedMessage, "unknown message kind %v", msg.Kind)))
 	}
