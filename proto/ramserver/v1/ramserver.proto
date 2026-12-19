@@ -23,6 +23,7 @@ message ClientMessage {
     ListSessionsRequest list_sessions_request = 9;
     MatchHistoryRequest match_history_request = 10;
     GenerateJoinTokenRequest generate_join_token_request = 11;
+    FormattedStateRequest formatted_state_request = 12;
   }
 }
 
@@ -39,6 +40,7 @@ message ServerMessage {
     LegalActionsResponse legal_actions_response = 8;
     ListSessionsResponse list_sessions_response = 9;
     MatchHistoryResponse match_history_response = 10;
+    FormattedStateUpdate formatted_state_update = 11;
   }
 }
 
@@ -124,6 +126,19 @@ message LegalActionSpec {
 // Sent to request that the current join token is replaced with a newly generated join token.
 message GenerateJoinTokenRequest {
   string session_id = 1;
+}
+
+// Asks for the game-defined formatted view of the current state.
+message FormattedStateRequest {
+  string session_id = 1;
+  uint64 expected_state_version = 2;
+}
+
+message FormattedStateUpdate {
+  string session_id = 1;
+  string game_id = 2;
+  uint64 state_version = 3;
+  string formatted_view = 4;
 }
 
 // Session snapshot, broadcast on membership, status, or game-state changes.
