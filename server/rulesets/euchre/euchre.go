@@ -1,180 +1,130 @@
 package euchre
 
 import (
-	"slices"
-
-	. "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
+	cg "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
 	"github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games/decks"
 )
 
-func profile() {
-	var euchre = NewProfile("euchre")
-	hands := euchre.PerPlayer("hand", Private)
-	kitty = euchre.Shared("kitty", Hidden)
-	tricks = euchre.Shared("trick", Public)
-	won := euchre.PerTeam("won", Public)
+// Name is the game_id clients send in JoinSessionRequest.
+const Name = "euchre"
 
-	euchre.Deck(Strip(NewFullFrenchDeck(), RankAtLeast(Nine)))
-	euchre.Setup(Shuffle(), Deal(5).Each(hands).Rest(kitty))
-	euchre.Phase(MakeTrump(kitty))
-	euchre.Phase(TrickTaking(hands, tricks, won, WithFollow(FollowSuit), WithRanking(EuchreRanking)))
-	euchre.DealEnd(AllTricksPlayed(tricks))
-	euchre.MatchEnd(FirstToScore(10))
-	p, err := euchre.Build()
+// Zones are declared once and used as handles everywhere else in the ruleset.
+var (
+	hands = cg.Hand()
+	stock = cg.Stock()
+	kitty = cg.Kitty()
+	trick = cg.Trick()
+	won   = cg.Won() // one per team
+)
+
+// Variables set by one phase and read by later phases and by scoring.
+var (
+	trumpKey = cg.NewKey[decks.FrenchSuit]("euchre.trump")
+	makerKey = cg.NewKey[cg.PlayerOrder]("euchre.maker")
+)
+
+// Profile declares the whole game. Everything a ruleset customizes is visible here.
+func Profile() cg.Profile {
+	deck := decks.StrippedFrench() // 24 cards, nine through ace
+	return cg.Profile{
+		Name:         Name,
+		Participants: cg.NPairs(2), // four players in two partnerships
+		Deck:         deck,
+		Zones:        []cg.ZoneSpec{hands, stock, kitty, trick, won},
+		Setup: []cg.SetupStep{
+			cg.Fill(stock), cg.Shuffle(stock), cg.RotateDealer(),
+			cg.DealEach(stock, hands, cg.Fixed(5)),
+			cg.Transfer(stock, kitty, cg.All), // the four undealt cards
+		},
+		Phases: []cg.Phase{
+			chooseTrump(),
+			cg.TrickTaking(
+				cg.TrickZones{Hands: hands, Trick: trick, Won: won},
+				cg.TrickConfig{Follow: cg.MustFollow(effectiveSuit(deck)), Strength: strength(deck)},
+			),
+		},
+		Scoring:  cg.ScoreFunc(score),
+		MatchEnd: cg.FirstToScore(10),
+	}
 }
 
-var euchreProf = Profile[decks.FrenchCard]{
-	Participants: NPairs(2).Clockwise(),
-	Deck:         decks.NewStrippedFrenchDeck(),
-	Zones: slices.Concat(
-		NPlayerHands(4),
-		[]Zone{TrickZone, KittyZone},
-		NWonZones(2),
-	),
-	Setup: []SetupStep{Shuffle(), DealNEvenly(5, playerhands, deck, kitty)},
-	Phases: []Phase{
-		{"making trump"},
-		// Something else for discarding a card or taking teammate's cards
-		{"taking tricks", TrickTaking{FollowRule: FollowSuit}},
-	},
-	Scoring:     PointScoring,
-	Termination: AllTricksPlayed,
+// chooseTrump is a custom phase. The player after the dealer names the trump suit and becomes
+// the maker. (Real Euchre offers the turned-up card first; this keeps the example short.)
+func chooseTrump() cg.Phase {
+	return cg.Phase{
+		Name: "choose trump", Kind: "declare",
+		Turn: cg.RoundRobin{},
+		Actions: cg.ActionFunc(func(s *cg.State, p cg.PlayerOrder) []cg.Action {
+			out := make([]cg.Action, len(decks.FrenchSuits))
+			for i := range out {
+				out[i] = cg.Action{Kind: cg.ActDeclare, Actor: p, Arg: i} // Arg indexes decks.FrenchSuits
+			}
+			return out
+		}),
+		Effect: cg.EffectFunc(func(s *cg.State, a cg.Action) error {
+			cg.Set(s, trumpKey, decks.FrenchSuits[a.Arg])
+			cg.Set(s, makerKey, a.Actor)
+			return nil
+		}),
+		Done: cg.EndFunc(func(s *cg.State) bool { _, ok := cg.Get(s, trumpKey); return ok }),
+	}
 }
 
-// var goFishProf = Profile[int, FrenchCardContext, FrenchSuitedCard]{
-// 	Participants: NtoMPlayer(3, 6).Clockwise(),
-// 	Deck:         NewFullFrenchDeck(),
-// 	Zones: slices.Concat(
-// 		NPlayerHands(6),
-// 		[]Zone{StockZone}, // Pool
-// 		NWonZones(6),
-// 	),
-// 	Setup: []SetupStep{Shuffle(), DealNEvenly(7, playerhands, deck, stock)},
-// 	Phases: []Phase{
-// 		{"fish for cards", Request{
-// 			RequestForm:           RequestRankFromPlayer,
-// 			ContinueOnSuccess:     true,
-// 			FailureSearchFromZone, // Turn is restored if a catch is made
-// 		}},
-// 	},
-// 	Scoring:     PointScoring,
-// 	Termination: AllPlayersOut,
-// }
+// isLeftBower reports whether c is the jack of the other suit of trump's color.
+func isLeftBower(c decks.FrenchSuitedCard, trump decks.FrenchSuit) bool {
+	return c.Rank == decks.JackRank && c.Suit != trump && c.Suit.Color == trump.Color
+}
 
-// var warProf = Profile[int, FrenchCardContext, FrenchSuitedCard]{
-// 	Participants: TwoPlayer,
-// 	Deck:         NewFullFrenchDeck(),
-// 	Zones: slices.Concat(
-// 		NPlayerHands(2),
-// 		NWonZones(2),
-// 		[]Zone{TrickZone}, // battle zone
-// 	),
-// 	Setup: []SetupStep{Shuffle(), DealAllEvenly(playerhands, deck, player1hand)},
-// 	Phases: []Phase{
-// 		{"battle", War{SimultaneousReveal: true, HigherWins: true}},
-// 	},
-// 	Scoring:     LastStandingWins,
-// 	Termination: EmptyHand,
-// }
+// effectiveSuit is the suit a card counts as for following suit. The left bower counts as trump,
+// so a suit function must be able to read the state.
+func effectiveSuit(deck cg.Deck) func(*cg.State, cg.TokenID) decks.FrenchSuit {
+	return func(s *cg.State, id cg.TokenID) decks.FrenchSuit {
+		c, _ := cg.Attr[decks.FrenchSuitedCard](deck, id)
+		if trump, ok := cg.Get(s, trumpKey); ok && isLeftBower(c, trump) {
+			return trump
+		}
+		return c.Suit
+	}
+}
 
-/*
-Addiction
-1 Player
-Standard Deck
-Layout building game
+// strength orders the cards of one trick: right bower, left bower, other trump, then the led suit.
+func strength(deck cg.Deck) cg.Strength {
+	suit, rank := effectiveSuit(deck), decks.RankOf(deck, true) // ace high
+	return func(s *cg.State, id, led cg.TokenID) int {
+		trump, _ := cg.Get(s, trumpKey)
+		c, _ := cg.Attr[decks.FrenchSuitedCard](deck, id)
+		switch {
+		case c.Rank == decks.JackRank && c.Suit == trump:
+			return 300
+		case isLeftBower(c, trump):
+			return 290
+		case suit(s, id) == trump:
+			return 200 + rank(id)
+		case suit(s, id) == suit(s, led):
+			return 100 + rank(id)
+		}
+		return 0
+	}
+}
 
-
-Canasta
-Double deck
-
-
-Crazy Eights
-2 to 4 players
-Standard deck
-Shedding game
-
-
-Dominoes
-Dominoes
-Shedding / layout building game
-
-
-Egyptian Ratscrew
-
-
-Euchre
-4 players 2 teams
-Stripped deck
-Trick-taking game
-
-
-Go Fish
-3 to 6 players
-Standard deck
-Matching game
-
-
-Hearts
-4 players
-Standard deck
-Trick-taking game
-
-
-Pinocle
-
-
-
-Quadrominoes
-Quadrominoes
-Shedding / layout building game
-
-
-Rook
-Rook Deck
-Hidden teams
-Trick taking game
-
-
-Rummy
-Matching game
-
-
-Solitaire
-1 player
-Standard deck
-Building game
-
-
-Spades
-Trick-taking game
-
-
-Spit
-2 players
-Standard deck
-No turns
-Shedding game
-
-
-Twenty Nine
-
-
-
-Twochre
-5 players, 2 teams
-Stripped deck (plus 2 of clubs)
-Trick-taking game
-
-
-
-Uno
-Uno deck
-Shedding game
-
-
-War
-2 players
-Standard deck
-War type game
-
-*/
+// score gives the makers a point for three or four tricks and two for all five. If they fail,
+// the other team scores two (they "euchred" them).
+func score(s *cg.State) []int {
+	zones := s.Zones.All(won) // one per team, in team order
+	out := make([]int, len(zones))
+	maker, _ := cg.Get(s, makerKey)
+	makers := int(s.Teams[maker])
+	switch tricks := zones[makers].Len() / s.Players; {
+	case tricks == 5:
+		out[makers] = 2
+	case tricks >= 3:
+		out[makers] = 1
+	default:
+		for t := range out {
+			if t != makers {
+				out[t] = 2
+			}
+		}
+	}
+	return out
+}
