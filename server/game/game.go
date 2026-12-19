@@ -114,3 +114,12 @@ type OwnerRoleAssigner interface {
 type LeaveHandler interface {
 	OnMemberLeave(state GameState, memberID string) GameState
 }
+
+// Optional interface for a Game which can provide a formatted state view in response
+// to a FormattedStateRequest from a client. Formatted state views should be ANSI
+// formatted and printable to a console, and may display the current gamestate in a
+// more understandable or visually interesting way compared to the regular state
+// encoding.
+type FormattedStateViewProvider interface {
+	FormattedViewFor(state GameState, memberID string) string
+}
