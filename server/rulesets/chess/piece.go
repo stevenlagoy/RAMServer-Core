@@ -21,6 +21,11 @@ var (
 	Black = Color{"black", 'b', -1, false, 8, 7, 5, 4, 1}
 )
 
+var (
+	whiteANSI = "\033[38;2;255;255;255m"
+	blackANSI = "\033[38;2;20;20;20m"
+)
+
 // Get the other player's color
 func (c Color) opponent() Color {
 	if c == White {
@@ -227,24 +232,31 @@ type PieceType struct {
 	movementPatterns []MovementPattern // Movement patterns this piece can follow
 	symbol           rune              // Caller must always determine case: see Piece.Symbol() for black / white casing
 	canPromote       bool              // is this piece type able to promote? (pawns)
+	whiteSymbol      string
+	blackSymbol      string
 }
 
+/*
+"", "", "", "", "", "",
+*/
+
 var (
-	kingType      = PieceType{"king", []MovementPattern{anyAdjacent, kingsideCastle, queensideCastle}, 'K', false}
-	queenType     = PieceType{"queen", []MovementPattern{horizontal, vertical, diagonal}, 'Q', false}
-	bishopType    = PieceType{"bishop", []MovementPattern{diagonal}, 'B', false}
-	knightType    = PieceType{"knight", []MovementPattern{knightsMove}, 'N', false}
-	rookType      = PieceType{"rook", []MovementPattern{horizontal, vertical}, 'R', false}
-	pawnType      = PieceType{"pawn", []MovementPattern{forwardAdjacent, forwardDiagonalAdjacentToCapture, forwardTwiceFirstMove}, 'P', true} // Pawns use P/p in FEN, but have no symbol in SAN or UCI
+	kingType      = PieceType{"king", []MovementPattern{anyAdjacent, kingsideCastle, queensideCastle}, 'K', false, whiteANSI + "♔\033[39m", blackANSI + "♚\033[39m"}
+	queenType     = PieceType{"queen", []MovementPattern{horizontal, vertical, diagonal}, 'Q', false, whiteANSI + "♕\033[39m", blackANSI + "♛\033[39m"}
+	bishopType    = PieceType{"bishop", []MovementPattern{diagonal}, 'B', false, whiteANSI + "♗\033[39m", blackANSI + "♝\033[39m"}
+	knightType    = PieceType{"knight", []MovementPattern{knightsMove}, 'N', false, whiteANSI + "♘\033[39m", blackANSI + "♞\033[39m"}
+	rookType      = PieceType{"rook", []MovementPattern{horizontal, vertical}, 'R', false, whiteANSI + "♖\033[39m", blackANSI + "♜\033[39m"}
+	pawnType      = PieceType{"pawn", []MovementPattern{forwardAdjacent, forwardDiagonalAdjacentToCapture, forwardTwiceFirstMove}, 'P', true, whiteANSI + "♙\033[39m", blackANSI + "♟\033[39m"} // Pawns use P/p in FEN, but have no symbol in SAN or UCI
 	allPieceTypes = []PieceType{kingType, queenType, bishopType, knightType, rookType, pawnType}
 	// Piece types a pawn may promote to (king and pawn not allowed)
 	promotionTypes = []PieceType{queenType, rookType, bishopType, knightType}
 )
 
 type Piece struct {
-	pieceType PieceType
-	color     Color
-	position  *Square
+	pieceType     PieceType
+	color         Color
+	position      *Square
+	unicodeSymbol string
 }
 
 // Get the piece's symbol, uppercase if the piece is white and lowercase if the piece is black
@@ -260,35 +272,44 @@ func (p Piece) Symbol() rune {
 }
 
 // Find the piece type and color a FEN symbol stands for. Uppercase symbols are white and lowercase are black
-func pieceFromSymbol(symbol rune) (PieceType, Color, bool) {
+func pieceFromSymbol(symbol rune) (PieceType, Color, bool, string) {
 	color := Black
 	if unicode.IsUpper(symbol) {
 		color = White
 	}
 	for _, pieceType := range allPieceTypes {
 		if pieceType.symbol == unicode.ToUpper(symbol) {
-			return pieceType, color, true
+			if color == White {
+				return pieceType, color, true, pieceType.whiteSymbol
+			}
+			return pieceType, color, false, pieceType.blackSymbol
 		}
 	}
-	return PieceType{}, Color{}, false
+	return PieceType{}, Color{}, false, ""
 }
 
 func makePieces() []*Piece {
 	pieces := make([]*Piece, 0, maxPiecesPerPlayer*2)
+	symbols := []string{
+		whiteANSI + "♚\033[39m", whiteANSI + "♛\033[39m", whiteANSI + "♜\033[39m", whiteANSI + "♝\033[39m", whiteANSI + "♞\033[39m", whiteANSI + "♟\033[39m",
+		blackANSI + "♚\033[39m", blackANSI + "♛\033[39m", blackANSI + "♜\033[39m", blackANSI + "♝\033[39m", blackANSI + "♞\033[39m", blackANSI + "♟\033[39m",
+	}
+	symbolIndex := 0
 	for _, color := range []Color{White, Black} {
 		// Backrank
-		pieces = append(pieces, &Piece{rookType, color, &Square{color.backrank, 1, nil}})
-		pieces = append(pieces, &Piece{knightType, color, &Square{color.backrank, 2, nil}})
-		pieces = append(pieces, &Piece{bishopType, color, &Square{color.backrank, 3, nil}})
-		pieces = append(pieces, &Piece{kingType, color, &Square{color.backrank, color.kingfile, nil}})
-		pieces = append(pieces, &Piece{queenType, color, &Square{color.backrank, color.queenfile, nil}})
-		pieces = append(pieces, &Piece{bishopType, color, &Square{color.backrank, 6, nil}})
-		pieces = append(pieces, &Piece{knightType, color, &Square{color.backrank, 7, nil}})
-		pieces = append(pieces, &Piece{rookType, color, &Square{color.backrank, 8, nil}})
+		pieces = append(pieces, &Piece{rookType, color, &Square{color.backrank, 1, nil}, symbols[symbolIndex+2]})
+		pieces = append(pieces, &Piece{knightType, color, &Square{color.backrank, 2, nil}, symbols[symbolIndex+4]})
+		pieces = append(pieces, &Piece{bishopType, color, &Square{color.backrank, 3, nil}, symbols[symbolIndex+3]})
+		pieces = append(pieces, &Piece{kingType, color, &Square{color.backrank, color.kingfile, nil}, symbols[symbolIndex+0]})
+		pieces = append(pieces, &Piece{queenType, color, &Square{color.backrank, color.queenfile, nil}, symbols[symbolIndex+1]})
+		pieces = append(pieces, &Piece{bishopType, color, &Square{color.backrank, 6, nil}, symbols[symbolIndex+3]})
+		pieces = append(pieces, &Piece{knightType, color, &Square{color.backrank, 7, nil}, symbols[symbolIndex+4]})
+		pieces = append(pieces, &Piece{rookType, color, &Square{color.backrank, 8, nil}, symbols[symbolIndex+2]})
 		// Pawns
 		for file := uint8(1); file <= squaresPerRank; file++ {
-			pieces = append(pieces, &Piece{pawnType, color, &Square{color.pawnrank, file, nil}})
+			pieces = append(pieces, &Piece{pawnType, color, &Square{color.pawnrank, file, nil}, symbols[symbolIndex+5]})
 		}
+		symbolIndex += 6
 	}
 	return pieces
 }

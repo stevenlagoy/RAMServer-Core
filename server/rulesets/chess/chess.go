@@ -2,6 +2,7 @@ package chess
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 )
@@ -126,3 +127,33 @@ func (g *Game) LegalActions(s game.GameState, id string) []game.ActionSpec {
 	}
 	return specs
 }
+
+func (g *Game) FormattedViewFor(s game.GameState, id string) string {
+	var sb strings.Builder
+	board := s.(State).board
+	sb.Grow(len(board) * 16) // Pre-allocate for at least the size of the board
+	var startRank, endRank, increment int
+	startRank = squaresPerFile - 1
+	endRank = 0
+	increment = -1
+	prevRank := board[startRank*squaresPerRank].rank
+	for i := startRank; i != endRank+increment; i += increment {
+		for j := 0; j < squaresPerRank; j++ {
+			square := board[i*squaresPerRank+j]
+			if prevRank != square.rank {
+				sb.WriteString("\n")
+			}
+			sb.WriteString(square.Background())
+			if square.occupant != nil {
+				sb.WriteString(fmt.Sprintf("%2s", square.occupant.unicodeSymbol+" "))
+			} else {
+				sb.WriteString(fmt.Sprintf("%2s", ""))
+			}
+			sb.WriteString("\033[0m")
+			prevRank = square.rank
+		}
+	}
+	return sb.String()
+}
+
+var _ game.FormattedStateViewProvider = (*Game)(nil)
