@@ -44,7 +44,7 @@ const helpText = `Commands:
   help                                     show this list
   quit                                     disconnect and shut the client down
   exit                                     disconnect and shut the client down
-  `
+`
 
 func dialServer(addr string) (net.Conn, error) {
 	if strings.HasPrefix(addr, "ws://") || strings.HasPrefix(addr, "wss://") {
