@@ -402,6 +402,15 @@ func generateJoinTokenRequest(seq uint64, sessionID string) *pb.ClientMessage {
 	}
 }
 
+func formattedStateRequest(seq uint64, sessionID string) *pb.ClientMessage {
+	return &pb.ClientMessage{
+		Sequence: seq,
+		Payload: &pb.ClientMessage_FormattedStateRequest{FormattedStateRequest: &pb.FormattedStateRequest{
+			SessionId: sessionID,
+		}},
+	}
+}
+
 // createSession sends a JoinSessionRequest with no session_id and returns the new session's id
 func createSession(t *testing.T, conn net.Conn, r *bufio.Reader, seq uint64) string {
 	t.Helper()
@@ -1102,6 +1111,21 @@ func TestGenerateJoinTokenRequiresSessionOverProtocol(t *testing.T) {
 
 	sendMessage(t, alice, generateJoinTokenRequest(3, "session-missing"))
 	expectError(t, alice, aliceR, 3, pb.ErrorCode_ERROR_CODE_NOT_IN_SESSION)
+}
+
+func TestFormattedStateRequestOverProtocol(t *testing.T) {
+	addr, stopServer := startTestServer(t, testConfig())
+	defer stopServer()
+
+	alice, aliceR, _ := authenticate(t, addr, "Alice")
+	sessionID := createSession(t, alice, aliceR, 3)
+
+	seq := uint64(4)
+	sendMessage(t, alice, formattedStateRequest(seq, sessionID))
+	resp := expectMessage(t, alice, aliceR)
+	if resp.GetFormattedStateUpdate() == nil || resp.InReplyTo != seq {
+		t.Fatalf("expected FormattedStateUpdate in reply to %d, got %v", seq, resp)
+	}
 }
 
 func TestWebSocketOriginPolicy(t *testing.T) {
