@@ -373,6 +373,10 @@ func (c *client) next() (*pb.ServerMessage, error) {
 		}
 		c.track(&msg)
 		logLine("<-", serverMessageKind(&msg), prototext.MarshalOptions{}.Format(&msg))
+		switch serverMessageKind(&msg) {
+		case "FORMATTED STATE":
+			fmt.Println(msg.GetFormattedStateUpdate().FormattedView)
+		}
 		return &msg, nil
 	}
 }
