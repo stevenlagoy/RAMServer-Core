@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	defaultAddr = "127.0.0.1:8080"
+	defaultAddr = "ws://127.0.0.1:8080/connect"
 	maxFrame    = 64 << 10
 )
 
@@ -39,6 +39,7 @@ const helpText = `Commands:
   ready [true|false]                       send SetReadyRequest for the current session (default: true)
   legal                                    send LegalActionsRequest for the current session
   generate_token						   send GenerateJoinTokenRequest for the current session
+  formatted_state						   send FormattedStateRequest for the current session
   raw <text>                               send text as an arbitrary frame (not protobuf)
   help                                     show this list
   quit                                     disconnect and shut the client down
@@ -119,6 +120,8 @@ func clientMessageKind(msg *pb.ClientMessage) string {
 		return "HISTORY"
 	case *pb.ClientMessage_GenerateJoinTokenRequest:
 		return "GENERATE JOIN TOKEN"
+	case *pb.ClientMessage_FormattedStateRequest:
+		return "FORMATTED STATE"
 	default:
 		return "UNKNOWN"
 	}
@@ -145,6 +148,8 @@ func serverMessageKind(msg *pb.ServerMessage) string {
 		return "SESSIONS"
 	case *pb.ServerMessage_MatchHistoryResponse:
 		return "HISTORY"
+	case *pb.ServerMessage_FormattedStateUpdate:
+		return "FORMATTED STATE"
 	default:
 		return "UNKNOWN"
 	}
@@ -280,6 +285,10 @@ func parseCommand(line, currentSession string) (msg *pb.ClientMessage, raw []byt
 		}}}, nil, nil
 	case "generate_token":
 		return &pb.ClientMessage{Payload: &pb.ClientMessage_GenerateJoinTokenRequest{GenerateJoinTokenRequest: &pb.GenerateJoinTokenRequest{
+			SessionId: currentSession,
+		}}}, nil, nil
+	case "formatted_state":
+		return &pb.ClientMessage{Payload: &pb.ClientMessage_FormattedStateRequest{FormattedStateRequest: &pb.FormattedStateRequest{
 			SessionId: currentSession,
 		}}}, nil, nil
 	case "raw":
