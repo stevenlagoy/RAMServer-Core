@@ -87,6 +87,7 @@ const (
 	KindListSessions
 	KindMatchHistory
 	KindGenerateJoinToken
+	KindFormattedState
 )
 
 func (k ClientMessageKind) String() string {
@@ -111,6 +112,8 @@ func (k ClientMessageKind) String() string {
 		return "MatchHistoryRequest"
 	case KindGenerateJoinToken:
 		return "GenerateJoinTokenRequest"
+	case KindFormattedState:
+		return "FormattedStateRequest"
 	default:
 		return "Unknown"
 	}
@@ -131,7 +134,7 @@ type ClientMessage struct {
 	ReconnectToken string
 
 	// KindJoinSession (GameID, SessionID, CreateNew, PrivateSession); KindListSessions (GameID, an optional filter);
-	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory, KindGenerateJoinToken (SessionID)
+	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory, KindGenerateJoinToken, KindFormattedState (SessionID)
 	GameID         string
 	SessionID      string
 	CreateNew      bool
@@ -192,6 +195,10 @@ func DecodeClientMessage(frame []byte) (ClientMessage, error) {
 	case *pb.ClientMessage_GenerateJoinTokenRequest:
 		msg.Kind = KindGenerateJoinToken
 		msg.SessionID = p.GenerateJoinTokenRequest.GetSessionId()
+	case *pb.ClientMessage_FormattedStateRequest:
+		msg.Kind = KindFormattedState
+		msg.SessionID = p.FormattedStateRequest.GetSessionId()
+		msg.ExpectedStateVersion = p.FormattedStateRequest.GetExpectedStateVersion()
 	default:
 		return msg, NewError(CodeMalformedMessage, "client message has no known payload")
 	}
@@ -218,6 +225,13 @@ const (
 	EndDisconnect = pb.MatchEndReason_MATCH_END_REASON_DISCONNECT
 	EndAborted    = pb.MatchEndReason_MATCH_END_REASON_ABORTED
 )
+
+type FormattedStateUpdate struct {
+	SessionID     string
+	GameID        string
+	StateVersion  uint64
+	FormattedView string
+}
 
 // One recipient's snapshot of a session
 type StateUpdate struct {
@@ -329,6 +343,18 @@ func playersToPB(players []SessionPlayer) []*pb.SessionPlayer {
 		}
 	}
 	return out
+}
+
+func EncodeFormattedStateUpdate(inReplyTo uint64, s FormattedStateUpdate) []byte {
+	return marshal(&pb.ServerMessage{
+		InReplyTo: inReplyTo,
+		Payload: &pb.ServerMessage_FormattedStateUpdate{FormattedStateUpdate: &pb.FormattedStateUpdate{
+			SessionId:     s.SessionID,
+			GameId:        s.GameID,
+			StateVersion:  s.StateVersion,
+			FormattedView: s.FormattedView,
+		}},
+	})
 }
 
 // One recipient's copy of a session broadcast

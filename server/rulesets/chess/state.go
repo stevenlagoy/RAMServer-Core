@@ -23,12 +23,26 @@ type Square struct {
 	occupant *Piece
 }
 
+type Shade string
+
+var (
+	light Shade = "light"
+	dark  Shade = "dark"
+)
+
 // Get the shade of a square, "light" or "dark". The a1 square is dark
-func (s Square) Shade() string {
+func (s Square) Shade() Shade {
 	if (s.rank+s.file)%2 == 0 {
-		return "dark"
+		return dark
 	}
-	return "light"
+	return light
+}
+
+func (s Square) Background() string {
+	if s.Shade() == light {
+		return "\033[48;5;250m" // "\033[48;2;235;236;208m" // cream color
+	}
+	return "\033[48;5;240m" // "\033[48;2;112;128;144m" // slate gray
 }
 
 // Get the square's location as a UCI string (also used for SAN)
@@ -170,7 +184,7 @@ func StateFromFEN(FEN string, whitePlayer string, blackPlayer string) (*State, e
 				file += int(symbol - '0')
 				continue
 			}
-			pieceType, color, ok := pieceFromSymbol(symbol)
+			pieceType, color, ok, unicode := pieceFromSymbol(symbol)
 			if !ok {
 				return nil, fmt.Errorf("invalid rune encountered when placing pieces: %q", symbol)
 			}
@@ -181,7 +195,7 @@ func StateFromFEN(FEN string, whitePlayer string, blackPlayer string) (*State, e
 			if pieceType.name == kingType.name {
 				kings[color]++
 			}
-			pieces = append(pieces, &Piece{pieceType, color, &Square{rank, uint8(file), nil}})
+			pieces = append(pieces, &Piece{pieceType, color, &Square{rank, uint8(file), nil}, unicode})
 		}
 		if file != squaresPerRank {
 			return nil, fmt.Errorf("rank %d of the FEN string placement fields does not have %d files", rank, squaresPerRank)
@@ -577,7 +591,7 @@ func (s State) activePlayer() string {
 // Whether no checkmate is possible: king against king, king and one minor piece against king, or only bishops which stand on same color squares
 func (s State) insufficientMaterial() bool {
 	knights, bishops := 0, 0
-	shades := map[string]bool{}
+	shades := map[Shade]bool{}
 	for _, piece := range s.pieces {
 		switch piece.pieceType.name {
 		case kingType.name:

@@ -154,6 +154,7 @@ type sessionMsg struct {
 	expire            *expireMsg
 	closeReq          *closeMsg
 	generateJoinToken *generateJoinTokenMsg
+	formattedState    *formattedStateMsg
 }
 
 type disconnectMsg struct {
@@ -208,6 +209,11 @@ type setReadyMsg struct {
 type legalMovesMsg struct {
 	clientID string
 	reply    chan []game.ActionSpec
+}
+type formattedStateMsg struct {
+	clientID string
+	seq      uint64
+	reply    chan error
 }
 
 var (
@@ -292,6 +298,8 @@ func (m sessionMsg) closeReply() {
 		close(m.resume.reply)
 	case m.generateJoinToken != nil:
 		close(m.generateJoinToken.reply)
+	case m.formattedState != nil:
+		close(m.formattedState.reply)
 	}
 }
 
@@ -477,6 +485,18 @@ func (s *Session) Run(ctx context.Context) {
 			return
 		}
 	}
+}
+
+func (s *Session) FormattedViewFor(clientID string) transport.FormattedStateUpdate {
+	formattedView := transport.FormattedStateUpdate{
+		SessionID:    s.ID,
+		GameID:       s.GameName,
+		StateVersion: s.stateVersion,
+	}
+	if s.current != nil {
+		formattedView.FormattedView = s.current.FormattedViewFor(clientID)
+	}
+	return formattedView
 }
 
 func (s *Session) handle(msg sessionMsg) {
