@@ -72,6 +72,32 @@ var lines = [8][3]int{
 // Game implements game.Game for tic-tac-toe. It holds no data: every match lives in its State.
 type Game struct{}
 
+func (g *Game) Name() string { return "tic-tac-toe" }
+
+func (g *Game) MinPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MaxPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MinExpectedDurationMinutes() uint64 {
+	return 1
+}
+
+func (g *Game) MaxExpectedDurationMinutes() uint64 {
+	return 3
+}
+
+func (g *Game) Description() string {
+	return "Place three of your own marks in a row while blocking your opponent to win."
+}
+
+func (g *Game) AdditionalInformation() map[string]any {
+	return map[string]any{}
+}
+
 var (
 	_ game.Game             = (*Game)(nil)
 	_ game.OutOfTurnActions = (*Game)(nil)

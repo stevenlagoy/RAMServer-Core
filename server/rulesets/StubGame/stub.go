@@ -2,19 +2,20 @@ package StubGame
 
 import (
 	"encoding/binary"
+	"slices"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
 )
 
-// The stub's own MatchResult type. Returning it instead of a plain game.Result means every test using
-// the stub checks that the core only relies on the MatchResult interface, as real games like chess
-// return their own result types
+// Result is the stub's MatchResult type. Returning it instead of a plain game.Result means every test
+// using the stub checks that the core only relies on the MatchResult interface, as real games like chess
+// return their own result types.
 type Result struct{ game.Result }
 
-// Placeholder game to exercise the server
+// StubGame is a placeholder game to exercise the server
 type StubGame struct {
-	EndAfter   int // How many actions end the match; defaults to 4
-	MaxPlayers int // How many players fit in a lobby; defaults to 2
+	EndAfter      int // How many actions end the match; defaults to 4
+	MaxNumPlayers int // How many players fit in a lobby; defaults to 2
 }
 
 // StubGame's state
@@ -26,11 +27,11 @@ type stubState struct {
 }
 
 func (g *StubGame) Roles() []game.RoleSpec {
-	maxPlayers := g.MaxPlayers
+	maxPlayers := g.MaxPlayers()
 	if maxPlayers == 0 {
 		maxPlayers = 2
 	}
-	return []game.RoleSpec{{Name: game.RolePlayer, Min: 1, Max: maxPlayers}}
+	return []game.RoleSpec{{Name: game.RolePlayer, Min: 1, Max: int(maxPlayers)}}
 }
 
 func (g *StubGame) NewState(rosterOrder []string, roles map[string]game.Role) game.GameState {
@@ -52,19 +53,17 @@ func (g *StubGame) NewStateWithSeed(rosterOrder []string, roles map[string]game.
 }
 
 func (g *StubGame) LegalActions(state game.GameState, memberID string) []game.ActionSpec {
-	for _, id := range g.ActiveTurn(state) {
-		if id == memberID {
-			return []game.ActionSpec{{Payload: []byte("NoOp"), Description: "advance the counter"}}
-		}
+	if slices.Contains(g.ActiveTurn(state), memberID) {
+		return []game.ActionSpec{{Payload: []byte("NoOp"), Description: "advance the counter"}}
 	}
 	return nil
 }
 
-func (g *StubGame) Validate(state game.GameState, action game.Action) error {
+func (g *StubGame) Validate(_ game.GameState, _ game.Action) error {
 	return nil // Accept anything
 }
 
-func (g *StubGame) Apply(state game.GameState, action game.Action) game.GameState {
+func (g *StubGame) Apply(state game.GameState, _ game.Action) game.GameState {
 	s := state.(stubState)
 	s.applied++
 	if len(s.order) > 0 {
@@ -98,8 +97,36 @@ func (g *StubGame) ReadyToStart(roster map[string]game.Role, ready map[string]bo
 	return len(roster) > 0
 }
 
-func (g *StubGame) ViewFor(state game.GameState, memberID string) []byte {
+func (g *StubGame) ViewFor(state game.GameState, _ string) []byte {
 	buf := make([]byte, 8)
 	binary.BigEndian.PutUint64(buf, uint64(state.(stubState).applied))
 	return buf
 }
+
+func (g *StubGame) Name() string { return "stub game" }
+
+func (g *StubGame) MinPlayers() int32 {
+	return 1
+}
+
+func (g *StubGame) MaxPlayers() int32 {
+	return int32(g.MaxNumPlayers)
+}
+
+func (g *StubGame) MinExpectedDurationMinutes() uint64 {
+	return 0
+}
+
+func (g *StubGame) MaxExpectedDurationMinutes() uint64 {
+	return 1
+}
+
+func (g *StubGame) Description() string {
+	return "StubGame is a placeholder game to exercise the server."
+}
+
+func (g *StubGame) AdditionalInformation() map[string]any {
+	return make(map[string]any)
+}
+
+var _ game.Game = &StubGame{}

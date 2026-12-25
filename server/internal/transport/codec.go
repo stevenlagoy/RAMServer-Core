@@ -269,6 +269,7 @@ type SessionPlayer struct {
 
 type RegisteredGame struct {
 	GameID                     string
+	Name                       string
 	MinPlayers                 int32
 	MaxPlayers                 int32
 	MinExpectedDurationMinutes uint64
@@ -288,6 +289,7 @@ func GetGameRegistration(gameID string, registry *game.Registry) (*RegisteredGam
 	}
 	return &RegisteredGame{
 		GameID:                     gameID,
+		Name:                       g.Name(),
 		MinPlayers:                 g.MinPlayers(),
 		MaxPlayers:                 g.MaxPlayers(),
 		MinExpectedDurationMinutes: g.MinExpectedDurationMinutes(),
@@ -415,6 +417,7 @@ func EncodeRegisteredGameCatalogResponse(inReplyTo uint64, registry *game.Regist
 func RegisteredGameToPB(r RegisteredGame) *pb.RegisteredGame {
 	return &pb.RegisteredGame{
 		GameId:                     r.GameID,
+		Name:                       r.Name,
 		MinPlayers:                 r.MinPlayers,
 		MaxPlayers:                 r.MaxPlayers,
 		MinExpectedDurationMinutes: r.MinExpectedDurationMinutes,

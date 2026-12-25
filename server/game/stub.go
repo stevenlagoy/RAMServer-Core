@@ -45,3 +45,31 @@ func (g *StubGame) ReadyToStart(roster map[string]Role, ready map[string]bool) b
 func (g *StubGame) ViewFor(state GameState, memberID string) []byte {
 	return nil
 }
+
+func (g *StubGame) Name() string { return "stub game" }
+
+func (g *StubGame) MinPlayers() int32 {
+	return 1
+}
+
+func (g *StubGame) MaxPlayers() int32 {
+	return -1
+}
+
+func (g *StubGame) MinExpectedDurationMinutes() uint64 {
+	return 0
+}
+
+func (g *StubGame) MaxExpectedDurationMinutes() uint64 {
+	return 1
+}
+
+func (g *StubGame) Description() string {
+	return "StubGame is a placeholder game to exercise the server."
+}
+
+func (g *StubGame) AdditionalInformation() map[string]any {
+	return make(map[string]any)
+}
+
+var _ Game = &StubGame{}

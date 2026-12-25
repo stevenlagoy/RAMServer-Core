@@ -278,11 +278,11 @@ func pieceFromSymbol(symbol rune) (PieceType, Color, bool, string) {
 		color = White
 	}
 	for _, pieceType := range allPieceTypes {
-		if pieceType.symbol == unicode.ToUpper(symbol) {
+		if unicode.ToUpper(pieceType.symbol) == unicode.ToUpper(symbol) {
 			if color == White {
 				return pieceType, color, true, pieceType.whiteSymbol
 			}
-			return pieceType, color, false, pieceType.blackSymbol
+			return pieceType, color, true, pieceType.blackSymbol
 		}
 	}
 	return PieceType{}, Color{}, false, ""

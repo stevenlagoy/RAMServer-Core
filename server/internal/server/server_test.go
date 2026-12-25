@@ -151,7 +151,7 @@ func startTestServer(t *testing.T, cfg ServerConfig) (string, func()) {
 func testGames() *game.Registry {
 	games := game.NewRegistry()
 	games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
-	games.Register("stub-solo", func() game.Game { return &StubGame.StubGame{MaxPlayers: 1} })
+	games.Register("stub-solo", func() game.Game { return &StubGame.StubGame{MaxNumPlayers: 1} })
 	return games
 }
 

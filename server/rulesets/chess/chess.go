@@ -11,8 +11,6 @@ const Name = "chess"
 
 type Game struct{}
 
-var _ game.Game = (*Game)(nil) // compile-time check that we know what a game is
-
 func (g *Game) Roles() []game.RoleSpec {
 	return []game.RoleSpec{
 		{Name: game.RolePlayer, Min: 2, Max: 2},
@@ -127,6 +125,34 @@ func (g *Game) LegalActions(s game.GameState, id string) []game.ActionSpec {
 	}
 	return specs
 }
+
+func (g *Game) Name() string { return "chess" }
+
+func (g *Game) MinPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MaxPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MinExpectedDurationMinutes() uint64 {
+	return 10
+}
+
+func (g *Game) MaxExpectedDurationMinutes() uint64 {
+	return 30
+}
+
+func (g *Game) Description() string {
+	return "Capture your opponent’s king by controlling your own pieces on a checkerboard."
+}
+
+func (g *Game) AdditionalInformation() map[string]any {
+	return map[string]any{}
+}
+
+var _ game.Game = (*Game)(nil)
 
 func (g *Game) FormattedViewFor(s game.GameState, id string) string {
 	var sb strings.Builder

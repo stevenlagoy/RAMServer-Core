@@ -786,3 +786,29 @@ func (g *Game) OnMemberLeave(s game.GameState, memberID string) game.GameState {
 	}
 	return next
 }
+
+func (g *Game) Name() string { return "Go Fish" }
+
+func (g *Game) MinPlayers() int32 {
+	return 3
+}
+
+func (g *Game) MaxPlayers() int32 {
+	return 6
+}
+
+func (g *Game) MinExpectedDurationMinutes() uint64 {
+	return 10
+}
+
+func (g *Game) MaxExpectedDurationMinutes() uint64 {
+	return 30
+}
+
+func (g *Game) Description() string {
+	return "Ask other players for cards to complete books, and go fishing for cards from the pool."
+}
+
+func (g *Game) AdditionalInformation() map[string]any {
+	return map[string]any{}
+}

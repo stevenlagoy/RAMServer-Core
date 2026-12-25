@@ -87,6 +87,32 @@ func (g *Game) NewStateWithSeed(order []string, roles map[string]game.Role, _ in
 	return g.NewState(order, roles)
 }
 
+func (g *Game) Name() string { return "ultimate tic-tac-toe" }
+
+func (g *Game) MinPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MaxPlayers() int32 {
+	return 2
+}
+
+func (g *Game) MinExpectedDurationMinutes() uint64 {
+	return 5
+}
+
+func (g *Game) MaxExpectedDurationMinutes() uint64 {
+	return 20
+}
+
+func (g *Game) Description() string {
+	return "Play nine games of tic-tac-toe at once and win three in a row to win the game."
+}
+
+func (g *Game) AdditionalInformation() map[string]any {
+	return map[string]any{}
+}
+
 var (
 	_ game.Game             = (*Game)(nil)
 	_ game.OutOfTurnActions = (*Game)(nil)

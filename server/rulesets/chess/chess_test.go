@@ -1210,7 +1210,7 @@ func TestStateFromFENRejectsInvalidInput(t *testing.T) {
 
 func TestSquareShade(t *testing.T) {
 	// a1 is dark, h1 is light, and shades alternate along ranks and files
-	tests := map[string]string{"a1": "dark", "h1": "light", "a2": "light", "b2": "dark", "h8": "dark", "d4": "dark", "e4": "light"}
+	tests := map[string]Shade{"a1": "dark", "h1": "light", "a2": "light", "b2": "dark", "h8": "dark", "d4": "dark", "e4": "light"}
 	for uci, want := range tests {
 		sq, err := squareFromUCI(uci)
 		if err != nil {
