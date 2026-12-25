@@ -190,12 +190,13 @@ message SessionPlayer {
 
 message RegisteredGame {
   string game_id = 1;
-  int32 min_players = 2;
-  int32 max_players = 3;
-  uint64 min_expected_duration_minutes = 4;
-  uint64 max_expected_duration_minutes = 5;
-  string description = 6;
-  map<string, string> additional_information = 7;
+  string name = 2;
+  int32 min_players = 3;
+  int32 max_players = 4;
+  uint64 min_expected_duration_minutes = 5;
+  uint64 max_expected_duration_minutes = 6;
+  string description = 7;
+  map<string, string> additional_information = 8;
 }
 
 enum SessionStatus {
