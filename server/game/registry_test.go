@@ -13,7 +13,7 @@ func TestRegistry_RegisterNew(t *testing.T) {
 
 	reg.Register("Game-1", fac)
 
-	names := reg.Names()
+	names := reg.RegisteredGameIDs()
 	if len(names) != 1 || names[0] != "Game-1" {
 		t.Errorf("expected names to consist of ['Game-1'], recived: %v", names)
 	}
