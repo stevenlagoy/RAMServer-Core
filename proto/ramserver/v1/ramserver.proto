@@ -24,6 +24,8 @@ message ClientMessage {
     MatchHistoryRequest match_history_request = 10;
     GenerateJoinTokenRequest generate_join_token_request = 11;
     FormattedStateRequest formatted_state_request = 12;
+    RegisteredGameCatalogRequest registered_game_catalog_request = 13;
+    GameRegisteredRequest game_registered_request = 14;
   }
 }
 
@@ -41,6 +43,8 @@ message ServerMessage {
     ListSessionsResponse list_sessions_response = 9;
     MatchHistoryResponse match_history_response = 10;
     FormattedStateUpdate formatted_state_update = 11;
+    RegisteredGameCatalogResponse registered_game_catalog_response = 12;
+    GameRegisteredResponse game_registered_response = 13;
   }
 }
 
@@ -141,6 +145,25 @@ message FormattedStateUpdate {
   string formatted_view = 4;
 }
 
+// --- Game Catalog ---
+
+message RegisteredGameCatalogRequest {
+}
+
+message RegisteredGameCatalogResponse {
+  repeated RegisteredGame games = 1;
+}
+
+message GameRegisteredRequest {
+  string game_id = 1;
+}
+
+message GameRegisteredResponse {
+  string game_id = 1;
+  RegisteredGame game = 2;
+  bool registered = 3;
+}
+
 // Session snapshot, broadcast on membership, status, or game-state changes.
 message StateUpdate {
   string session_id = 1;
@@ -163,6 +186,16 @@ message SessionPlayer {
   bool connected = 3;
   bool ready = 4;
   string role = 5;
+}
+
+message RegisteredGame {
+  string game_id = 1;
+  int32 min_players = 2;
+  int32 max_players = 3;
+  uint64 min_expected_duration_minutes = 4;
+  uint64 max_expected_duration_minutes = 5;
+  string description = 6;
+  map<string, string> additional_information = 7;
 }
 
 enum SessionStatus {

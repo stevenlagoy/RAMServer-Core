@@ -88,6 +88,8 @@ const (
 	KindMatchHistory
 	KindGenerateJoinToken
 	KindFormattedState
+	KindRegisteredGameCatalog
+	KindGameRegistered
 )
 
 func (k ClientMessageKind) String() string {
@@ -114,6 +116,10 @@ func (k ClientMessageKind) String() string {
 		return "GenerateJoinTokenRequest"
 	case KindFormattedState:
 		return "FormattedStateRequest"
+	case KindRegisteredGameCatalog:
+		return "RegisteredGameCatalogRequest"
+	case KindGameRegistered:
+		return "GameRegisteredRequest"
 	default:
 		return "Unknown"
 	}
@@ -134,7 +140,7 @@ type ClientMessage struct {
 	ReconnectToken string
 
 	// KindJoinSession (GameID, SessionID, CreateNew, PrivateSession); KindListSessions (GameID, an optional filter);
-	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory, KindGenerateJoinToken, KindFormattedState (SessionID)
+	// KindLeaveSession, KindAction, KindSetReady, KindLegalActions, KindMatchHistory, KindGenerateJoinToken, KindFormattedState, KindGameRegistered (SessionID)
 	GameID         string
 	SessionID      string
 	CreateNew      bool
@@ -199,6 +205,11 @@ func DecodeClientMessage(frame []byte) (ClientMessage, error) {
 		msg.Kind = KindFormattedState
 		msg.SessionID = p.FormattedStateRequest.GetSessionId()
 		msg.ExpectedStateVersion = p.FormattedStateRequest.GetExpectedStateVersion()
+	case *pb.ClientMessage_RegisteredGameCatalogRequest:
+		msg.Kind = KindRegisteredGameCatalog
+	case *pb.ClientMessage_GameRegisteredRequest:
+		msg.Kind = KindGameRegistered
+		msg.GameID = p.GameRegisteredRequest.GetGameId()
 	default:
 		return msg, NewError(CodeMalformedMessage, "client message has no known payload")
 	}
@@ -254,6 +265,36 @@ type SessionPlayer struct {
 	Connected   bool
 	Ready       bool
 	Role        string
+}
+
+type RegisteredGame struct {
+	GameID                     string
+	MinPlayers                 int32
+	MaxPlayers                 int32
+	MinExpectedDurationMinutes uint64
+	MaxExpectedDurationMinutes uint64
+	Description                string
+	AdditionalInformation      map[string]string
+}
+
+func GetGameRegistration(gameID string, registry *game.Registry) (*RegisteredGame, error) {
+	g, err := registry.New(gameID)
+	if err != nil {
+		return nil, err
+	}
+	additionalInformation := make(map[string]string, len(g.AdditionalInformation()))
+	for k, v := range g.AdditionalInformation() {
+		additionalInformation[k] = fmt.Sprint(v)
+	}
+	return &RegisteredGame{
+		GameID:                     gameID,
+		MinPlayers:                 g.MinPlayers(),
+		MaxPlayers:                 g.MaxPlayers(),
+		MinExpectedDurationMinutes: g.MinExpectedDurationMinutes(),
+		MaxExpectedDurationMinutes: g.MaxExpectedDurationMinutes(),
+		Description:                g.Description(),
+		AdditionalInformation:      additionalInformation,
+	}, nil
 }
 
 type MatchResult struct {
@@ -353,6 +394,52 @@ func EncodeFormattedStateUpdate(inReplyTo uint64, s FormattedStateUpdate) []byte
 			GameId:        s.GameID,
 			StateVersion:  s.StateVersion,
 			FormattedView: s.FormattedView,
+		}},
+	})
+}
+
+func EncodeRegisteredGameCatalogResponse(inReplyTo uint64, registry *game.Registry) []byte {
+	registeredGames := make([]*pb.RegisteredGame, 0, len(registry.RegisteredGameIDs()))
+	for _, gameID := range registry.RegisteredGameIDs() {
+		r, _ := GetGameRegistration(gameID, registry)
+		registeredGames = append(registeredGames, RegisteredGameToPB(*r))
+	}
+	return marshal(&pb.ServerMessage{
+		InReplyTo: inReplyTo,
+		Payload: &pb.ServerMessage_RegisteredGameCatalogResponse{RegisteredGameCatalogResponse: &pb.RegisteredGameCatalogResponse{
+			Games: registeredGames,
+		}},
+	})
+}
+
+func RegisteredGameToPB(r RegisteredGame) *pb.RegisteredGame {
+	return &pb.RegisteredGame{
+		GameId:                     r.GameID,
+		MinPlayers:                 r.MinPlayers,
+		MaxPlayers:                 r.MaxPlayers,
+		MinExpectedDurationMinutes: r.MinExpectedDurationMinutes,
+		MaxExpectedDurationMinutes: r.MaxExpectedDurationMinutes,
+		Description:                r.Description,
+		AdditionalInformation:      r.AdditionalInformation,
+	}
+}
+
+func EncodeGameRegisteredResponse(inReplyTo uint64, gameID string, r *RegisteredGame) []byte {
+	if r == nil || r.GameID != gameID {
+		return marshal(&pb.ServerMessage{
+			InReplyTo: inReplyTo,
+			Payload: &pb.ServerMessage_GameRegisteredResponse{GameRegisteredResponse: &pb.GameRegisteredResponse{
+				GameId:     gameID,
+				Registered: false,
+			}},
+		})
+	}
+	return marshal(&pb.ServerMessage{
+		InReplyTo: inReplyTo,
+		Payload: &pb.ServerMessage_GameRegisteredResponse{GameRegisteredResponse: &pb.GameRegisteredResponse{
+			GameId:     gameID,
+			Game:       RegisteredGameToPB(*r),
+			Registered: true,
 		}},
 	})
 }

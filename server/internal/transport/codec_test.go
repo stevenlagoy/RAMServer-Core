@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/stevenlagoy/ramserver-core/server/game"
@@ -421,5 +422,47 @@ func TestEncodeLegalActionsResponse(t *testing.T) {
 	empty := decodeServerMessage(t, EncodeLegalActionsResponse(7, "p1", nil)).GetLegalActionsResponse()
 	if empty == nil || len(empty.GetLegalActions()) != 0 {
 		t.Fatalf("expected an empty LegalActionsResponse, got %v", empty)
+	}
+}
+
+func TestEncodeRegisteredGameCatalogResponse(t *testing.T) {
+	registry := game.NewRegistry()
+	registry.Register("stub", func() game.Game { return &StubGame.StubGame{} })
+	resp := decodeServerMessage(t, EncodeRegisteredGameCatalogResponse(6, registry))
+	if resp.GetInReplyTo() != 6 {
+		t.Fatalf("in_reply_to = %d, want 6", resp.GetInReplyTo())
+	}
+	c := resp.GetRegisteredGameCatalogResponse()
+	if c == nil || c.Games == nil || len(c.Games) == 0 {
+		t.Fatalf("games is empty: %v", c)
+	}
+	for _, g := range c.Games {
+		if g == nil {
+			t.Fatalf("game is nil: %v", g)
+		}
+	}
+}
+
+func TestEncodeGameRegisteredResponse(t *testing.T) {
+	registry := game.NewRegistry()
+	gameID := "stub"
+	registry.Register(gameID, func() game.Game { return &StubGame.StubGame{} })
+	r, _ := GetGameRegistration(gameID, registry)
+	resp := decodeServerMessage(t, EncodeGameRegisteredResponse(6, gameID, r))
+	if resp.GetInReplyTo() != 6 {
+		t.Fatalf("in_reply_to = %d, want 6", resp.GetInReplyTo())
+	}
+	c := resp.GetGameRegisteredResponse()
+	if c == nil || c.GameId != gameID || c.Game == nil || !c.Registered {
+		t.Fatalf("registered game is nil and was not found: %v", c)
+	}
+	r, _ = GetGameRegistration("not registered", registry)
+	resp = decodeServerMessage(t, EncodeGameRegisteredResponse(8, "not registered", r))
+	if resp.GetInReplyTo() != 8 {
+		t.Fatalf("in_reply_to = %d, want 8", resp.GetInReplyTo())
+	}
+	c = resp.GetGameRegisteredResponse()
+	if c == nil || c.GameId != "not registered" || c.Game != nil || c.Registered {
+		t.Fatalf("unregistered game is not nil or was found erroneously: %v", c)
 	}
 }

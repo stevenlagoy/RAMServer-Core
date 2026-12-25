@@ -328,6 +328,15 @@ func (c *Client) dispatch(ctx context.Context, msg transport.ClientMessage) {
 			return
 		}
 		c.Send(transport.EncodeFormattedStateUpdate(msg.Sequence, c.session.FormattedViewFor(c.ID)))
+	case transport.KindRegisteredGameCatalog:
+		c.Send(transport.EncodeRegisteredGameCatalogResponse(msg.Sequence, c.games))
+	case transport.KindGameRegistered:
+		registration, err := transport.GetGameRegistration(msg.GameID, c.games)
+		if err != nil {
+			c.Send(transport.EncodeGameRegisteredResponse(msg.Sequence, msg.GameID, registration))
+		} else {
+			c.Send(transport.EncodeGameRegisteredResponse(msg.Sequence, msg.GameID, nil))
+		}
 	default:
 		c.Send(transport.EncodeError(msg.Sequence, transport.NewError(transport.CodeMalformedMessage, "unknown message kind %v", msg.Kind)))
 	}
