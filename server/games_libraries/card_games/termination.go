@@ -1,7 +1,9 @@
 package cardgames
 
-// Question about the current state
+// Cond is a yes/no question about the current state.
 type Cond func(s *State) bool
+
+func (c Cond) Done(s *State) bool { return c(s) }
 
 func AnyOf(cs ...Cond) Cond {
 	return func(s *State) bool {
@@ -27,10 +29,10 @@ func AllOf(cs ...Cond) Cond {
 
 func Not(c Cond) Cond { return func(s *State) bool { return !c(s) } }
 
-// Condition for every instance of the zone being empty
+// ZoneEmpty holds when every instance of the zone is empty.
 func ZoneEmpty(zone ZoneSpec) Cond {
 	return func(s *State) bool {
-		for _, z := range s.Zones.All(zone) {
+		for _, z := range s.liveZones(zone) {
 			if z.Len() > 0 {
 				return false
 			}
@@ -39,10 +41,10 @@ func ZoneEmpty(zone ZoneSpec) Cond {
 	}
 }
 
-// Condition for when some player has shed everything from their hand
+// AnyHandEmpty holds when some player has shed everything.
 func AnyHandEmpty(hands ZoneSpec) Cond {
 	return func(s *State) bool {
-		for _, z := range s.Zones.All(hands) {
+		for _, z := range s.liveZones(hands) {
 			if z.Len() == 0 {
 				return true
 			}
@@ -51,11 +53,11 @@ func AnyHandEmpty(hands ZoneSpec) Cond {
 	}
 }
 
-// Condition for when at most one player is holding tokens
+// OneHandLeft holds when at most one player still holds tokens.
 func OneHandLeft(hands ZoneSpec) Cond {
 	return func(s *State) bool {
 		holding := 0
-		for _, z := range s.Zones.All(hands) {
+		for _, z := range s.liveZones(hands) {
 			if z.Len() > 0 {
 				holding++
 			}
@@ -64,7 +66,7 @@ func OneHandLeft(hands ZoneSpec) Cond {
 	}
 }
 
-// Condition for a variable being set by an action
+// Flag holds once an action has set the variable.
 func Flag(k Key[bool]) Cond {
 	return func(s *State) bool { v, _ := Get(s, k); return v }
 }
@@ -76,7 +78,7 @@ const (
 	LowestWins
 )
 
-// Decides when a deal should stop and who won it
+// MatchEndRule decides when a deal should stop and who won it
 type MatchEndRule interface {
 	Over(s *State) bool
 	Winners(s *State) []TeamOrder
@@ -106,16 +108,16 @@ func (m scoreMatch) Winners(s *State) []TeamOrder { return leaders(s.Scores, m.d
 
 var _ MatchEndRule = scoreMatch{}
 
-// Ends the match when a team reaches n points, highest wins
+// FirstToScore ends the match when a team reaches n points, highest wins.
 func FirstToScore(n int) MatchEndRule { return scoreMatch{limit: n} }
 
-// Ends the match when a team reaches n points, dir says whether highest or lowest wins
+// ScoreLimit ends the match when a team reaches n points, dir says whether highest or lowest wins.
 func ScoreLimit(n int, dir Direction) MatchEndRule { return scoreMatch{limit: n, dir: dir} }
 
-// Ends the match after n ndeals
+// FixedDeals ends the match after n deals.
 func FixedDeals(n int, dir Direction) MatchEndRule { return scoreMatch{deals: n, dir: dir} }
 
-// Only one deal in the complete match, highest score wins
+// SingleDeal means there is only one deal in the complete match, highest score wins.
 func SingleDeal() MatchEndRule { return FixedDeals(1, HighestWins) }
 
 func leaders(scores []int, dir Direction) []TeamOrder {

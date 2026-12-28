@@ -22,15 +22,16 @@ var (
 type Strength func(s *State, id, led TokenID) int
 
 type TrickConfig struct {
-	Follow   ActionFilter // Optional: restrict legal plays
+	Follow   Filter // Optional: restrict legal plays
 	Strength Strength
 }
 
+// TrickTaking is a mechanic: a constructor which fills in every hook of a Phase.
 func TrickTaking(z TrickZones, cfg TrickConfig) Phase {
 	if cfg.Strength == nil {
-		panic("TrickTaking: Strength is required")
+		panic("TrickTaking: Strength is required") // a profile mistake, caught when the profile is built
 	}
-	var filters []ActionFilter
+	var filters []Filter
 	if cfg.Follow != nil {
 		filters = append(filters, cfg.Follow)
 	}
@@ -41,20 +42,34 @@ func TrickTaking(z TrickZones, cfg TrickConfig) Phase {
 		Actions: Chain(HandOf(z.Hands), filters...),
 		Effect:  playToTrick(z),
 		Resolve: resolveTrick(z, cfg.Strength),
-		Done:    HandsEmpty(z.Hands),
+		Done:    ZoneEmpty(z.Hands),
+		PublicVars: []PublicVar{
+			{Name: "trick", Value: func(s *State, d Deck) (any, bool) {
+				plays, _ := Get(s, trickPlays)
+				out := make([]map[string]any, len(plays))
+				for i, p := range plays {
+					out[i] = map[string]any{"seat": int(p.Player), "card": d.Code(p.Token)}
+				}
+				return out, true
+			}},
+			{Name: "leader", Value: func(s *State, _ Deck) (any, bool) {
+				l, ok := Get(s, trickLeader)
+				return int(l), ok
+			}},
+		},
 	}
 }
 
-func MustFollow[S comparable](suitOf func(TokenID) S) ActionFilter {
+func MustFollow[S comparable](suitOf func(s *State, id TokenID) S) Filter {
 	return func(s *State, p PlayerOrder, c []Action) []Action {
 		plays, _ := Get(s, trickPlays)
 		if len(plays) == 0 {
 			return c
 		}
-		led := suitOf(plays[0].Token)
+		led := suitOf(s, plays[0].Token)
 		var following []Action
 		for _, a := range c {
-			if suitOf(a.Token) == led {
+			if suitOf(s, a.Token) == led {
 				following = append(following, a)
 			}
 		}
@@ -63,10 +78,6 @@ func MustFollow[S comparable](suitOf func(TokenID) S) ActionFilter {
 		}
 		return following
 	}
-}
-
-func Static[S comparable](suitOf func(TokenID) S) func(TokenID) S {
-	return suitOf
 }
 
 // Play after dealer leads first trick, and winners lead after that
@@ -123,4 +134,9 @@ func resolveTrick(z TrickZones, strength Strength) ResolutionRule {
 		Set(s, trickLeader, winner)
 		return nil
 	})
+}
+
+// Static adapts a suit function that ignores the state, such as decks.SuitOf.
+func Static[S comparable](f func(TokenID) S) func(*State, TokenID) S {
+	return func(_ *State, id TokenID) S { return f(id) }
 }

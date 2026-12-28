@@ -1,6 +1,6 @@
 package decks
 
-import . "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
+import . "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
 
 // Ranks and Suits and Themes ---------------------------------------------------------------------
 
@@ -72,7 +72,7 @@ func (c TarotPipCard) Name() string {
 }
 
 func (c TarotPipCard) Value() int {
-	return c.Rank.Value
+	return c.Rank.Number
 }
 
 func (c TarotPipCard) Symbol() string {
@@ -135,8 +135,6 @@ func (d TarotNouveauDeck) Tokens() []TarotCard {
 func (d TarotNouveauDeck) Size() int {
 	return len(d.Cards)
 }
-
-var _ DeckSpec[int, TarotCard] = TarotNouveauDeck{}
 
 func NewTarotNouveauDeck() TarotNouveauDeck {
 	var deck TarotNouveauDeck

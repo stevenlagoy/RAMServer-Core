@@ -16,12 +16,18 @@ type Profile struct {
 	DealEnd      Cond        // ends a deal early from any phase
 	Scoring      ScoringRule // optional
 	MatchEnd     MatchEndRule
+	AnyTime      []AnyTimeRule           // actions allowed out of turn
+	OnLeave      LeavePolicy             // determines what happens when a player leaves; nil means ForfeitToOthers
+	PublicVars   []PublicVar             // state visible to every viewer
+	Kinds        map[ActionKind]KindSpec // custom kinds of actions
 }
 
+// Engine is the runner for a profile
 func (p Profile) Engine() Engine {
 	return Engine{
 		Zones: p.Zones, Setup: p.Setup, Phases: p.Phases,
 		DealEnd: p.DealEnd, Scoring: p.Scoring, MatchEnd: p.MatchEnd,
+		AnyTime: p.AnyTime, OnLeave: p.OnLeave, MinPlayers: p.Participants.Min(),
 	}
 }
 
@@ -42,15 +48,7 @@ func (p Profile) Validate() error {
 		}
 	}
 	for _, n := range p.Participants.PlayerCount {
-		err := safely(func() error {
-			s, err := NewState(p.Participants, n, p.Deck.Size(), 1)
-			if err != nil {
-				return err
-			}
-			_, err = p.Engine().StartMatch(s)
-			return err
-		})
-		if err != nil {
+		if err := PlayRandom(p, n, 1); err != nil {
 			return fmt.Errorf("profile %q with %d players: %w", p.Name, n, err)
 		}
 	}

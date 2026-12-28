@@ -1,5 +1,4 @@
 package cardgames
-package cardgames
 
 import (
 	"fmt"

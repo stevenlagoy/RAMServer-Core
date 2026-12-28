@@ -6,13 +6,11 @@ type tok struct{ n string }
 
 func (t tok) Name() string   { return t.n }
 func (t tok) Symbol() string { return "<" + t.n + ">" }
-func (t tok) Value() int     { return 0 }
 
 type other struct{}
 
 func (other) Name() string   { return "other" }
 func (other) Symbol() string { return "?" }
-func (other) Value() int     { return 0 }
 
 func TestDeckCombinators(t *testing.T) {
 	d := NewDeck(tok{"a"}, tok{"b"}, tok{"c"})
@@ -26,7 +24,7 @@ func TestDeckCombinators(t *testing.T) {
 	if both := Concat(d, NewDeck(other{})); both.Size() != 4 || both.Name(3) != "other" {
 		t.Error("Concat should append in order")
 	}
-	kept := Filter(Concat(d, NewDeck(other{})), Where(func(x tok) bool { return x.n != "b" }))
+	kept := KeepTokens(Concat(d, NewDeck(other{})), Where(func(x tok) bool { return x.n != "b" }))
 	if kept.Size() != 2 || kept.Name(0) != "a" || kept.Name(1) != "c" {
 		t.Errorf("Where must drop tokens of another type and failing tokens: %+v", kept)
 	}

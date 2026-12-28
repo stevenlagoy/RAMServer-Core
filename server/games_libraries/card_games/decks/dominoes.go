@@ -2,8 +2,6 @@ package decks
 
 import (
 	"fmt"
-
-	. "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
 )
 
 /* Domino with one low and one high nonnegative value. */
@@ -20,8 +18,6 @@ func (d Domino) Value() [2]int {
 	return [2]int{d.HighEnd, d.LowEnd}
 }
 
-var _ TokenSpec[[2]int] = Domino{}
-
 // Double Six Dominoes ----------------------------------------------------------------------------
 
 /* Set of dominoes including every combination of zero to six pips. */
@@ -36,8 +32,6 @@ func (d DoubleSixDominoes) Tokens() []Domino {
 func (d DoubleSixDominoes) Size() int {
 	return len(d.Dominoes)
 }
-
-var _ DeckSpec[[2]int, Domino] = DoubleSixDominoes{}
 
 func NewDoubleSixDominoes() DoubleSixDominoes {
 	var dominoes DoubleSixDominoes
@@ -66,8 +60,6 @@ func (d DoubleNineDominoes) Size() int {
 	return len(d.Dominoes)
 }
 
-var _ DeckSpec[[2]int, Domino] = DoubleNineDominoes{}
-
 func NewDoubleNineDominoes() DoubleNineDominoes {
 	var dominoes DoubleNineDominoes
 	i := 0
@@ -94,8 +86,6 @@ func (d DoubleTwelveDominoes) Tokens() []Domino {
 func (d DoubleTwelveDominoes) Size() int {
 	return len(d.Dominoes)
 }
-
-var _ DeckSpec[[2]int, Domino] = DoubleTwelveDominoes{}
 
 func NewDoubleTwelveDominoes() DoubleTwelveDominoes {
 	var dominoes DoubleTwelveDominoes

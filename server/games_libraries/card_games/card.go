@@ -1,20 +1,5 @@
 package cardgames
 
-type TokenID int
-
-/* Anything that can describe itself to a player */
-type Card interface {
-	TokenSpec[int]
-	Symbol() string
-}
-
-// An entry in a deck, which holds the game piece itself
-type Token struct {
-	Name   string
-	Symbol string
-	Data   any // Token itself
-}
-
 /* Multiple suits may share a suit color. */
 type CardSuitColor struct {
 	Name    string
@@ -33,7 +18,7 @@ type CardRank struct {
 	Name       string
 	PluralName string
 	Symbol     string
-	Value      int
+	Number     int
 }
 
 var (

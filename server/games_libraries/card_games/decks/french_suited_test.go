@@ -4,7 +4,7 @@ import (
 	"math/rand"
 	"testing"
 
-	cg "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
+	cg "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
 )
 
 func TestDeckSizesAndOrder(t *testing.T) {
@@ -92,7 +92,7 @@ func TestFrenchDeckPlaysThroughTheEngine(t *testing.T) {
 		},
 		Phases: []cg.Phase{cg.TrickTaking(
 			cg.TrickZones{Hands: hands, Trick: trick, Won: won},
-			cg.TrickConfig{Follow: cg.MustFollow(suit), Strength: strength},
+			cg.TrickConfig{Follow: cg.MustFollow(cg.Static(suit)), Strength: strength},
 		)},
 		Scoring:  cg.Majority(won, 1),
 		MatchEnd: cg.FirstToScore(3),

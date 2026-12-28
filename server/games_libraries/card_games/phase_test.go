@@ -50,7 +50,7 @@ func miniEuchre(setup []SetupStep) Engine {
 		Setup: setup,
 		Phases: []Phase{
 			chooseTrump(),
-			TrickTaking(TrickZones{hands, trick, won}, TrickConfig{Follow: MustFollow(suitOf), Strength: strength}),
+			TrickTaking(TrickZones{hands, trick, won}, TrickConfig{Follow: MustFollow(Static(suitOf)), Strength: strength}),
 		},
 	}
 }
