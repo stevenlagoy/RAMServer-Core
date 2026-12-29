@@ -2,23 +2,22 @@ package hearts
 
 import (
 	"github.com/stevenlagoy/ramserver-core/server/game"
-	cg "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
-	"github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games/decks"
+	cg "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
+	"github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games/decks"
 )
 
 const Name = "hearts"
 
-// Zone handles
 var (
 	hands = cg.Hand()
 	stock = cg.Stock()
 	trick = cg.Trick()
-	taken = cg.Won() // tricks each player has taken; everyone is their own team here
+	taken = cg.Won()
 )
 
 func Profile() cg.Profile {
 	deck := decks.FullFrench()
-	suit, rank := decks.SuitOf(deck), decks.RankOf(deck, true) // ace high
+	suit, rank := decks.SuitOf(deck), decks.RankOf(deck, true)
 
 	return cg.Profile{
 		Name:         Name,
@@ -27,7 +26,7 @@ func Profile() cg.Profile {
 		Zones:        []cg.ZoneSpec{hands, stock, trick, taken},
 		Setup: []cg.SetupStep{
 			cg.Fill(stock), cg.Shuffle(stock), cg.RotateDealer(),
-			cg.DealEach(stock, hands, cg.All), // 13 cards each
+			cg.DealEach(stock, hands, cg.All),
 		},
 		Phases: []cg.Phase{
 			cg.TrickTaking(
@@ -36,19 +35,19 @@ func Profile() cg.Profile {
 					Follow: cg.MustFollow(cg.Static(suit)),
 					Strength: func(s *cg.State, id, led cg.TokenID) int {
 						if suit(id) != suit(led) {
-							return 0 // only the led suit can win; there is no trump
+							return 0
 						}
 						return rank(id)
 					},
 				},
 			),
 		},
-		Scoring:  cg.ScoreByZone(taken, penalty(deck)), // points are bad in Hearts
-		MatchEnd: cg.ScoreLimit(100, cg.LowestWins),    // ends at 100; lowest score wins
+		Scoring:  cg.ScoreByZone(taken, penalty(deck)),
+		MatchEnd: cg.ScoreLimit(100, cg.LowestWins),
+		AnyTime:  []cg.AnyTimeRule{cg.Resign()},
 	}
 }
 
-// Custom logic: a plain function the ruleset writes.
 func penalty(deck cg.Deck) func(cg.TokenID) int {
 	return func(id cg.TokenID) int {
 		c, _ := cg.Attr[decks.FrenchSuitedCard](deck, id)

@@ -1,12 +1,11 @@
 package euchre
-package euchre
 
 import (
 	"slices"
 	"testing"
 
-	cg "cg"
-	"cg/decks"
+	cg "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
+	"github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games/decks"
 )
 
 func TestProfileIsValid(t *testing.T) {
@@ -56,6 +55,7 @@ func TestLeftBowerCountsAsTrumpAndWinsTheTrick(t *testing.T) {
 		}
 		return nil
 	})}
+	p.Phases = p.Phases[1:] // the test supplies the hands, so there is nothing to deal
 	e := p.Engine()
 	s, _ := cg.NewState(p.Participants, 4, deck.Size(), 0) // seed 0 makes player 0 the dealer
 	if st, err := e.StartMatch(s); err != nil || st != cg.InDeal {
@@ -71,15 +71,15 @@ func TestLeftBowerCountsAsTrumpAndWinsTheTrick(t *testing.T) {
 	apply(cg.Action{Kind: cg.ActDeclare, Actor: 1, Arg: hearts})
 	apply(cg.Action{Kind: cg.ActPlay, Actor: 1, Token: kingH}) // leads trump
 
-	if legal := e.Legal(s, 2); len(legal) != 1 || legal[0].Token != jackD {
+	if legal := e.PhaseLegal(s, 2); len(legal) != 1 || legal[0].Token != jackD {
 		t.Fatalf("the left bower is a heart, so it must follow: %+v", legal)
 	}
 	apply(cg.Action{Kind: cg.ActPlay, Actor: 2, Token: jackD})
-	if legal := e.Legal(s, 3); len(legal) != 1 || legal[0].Token != aceH {
+	if legal := e.PhaseLegal(s, 3); len(legal) != 1 || legal[0].Token != aceH {
 		t.Fatalf("player 3 holds a heart and must play it: %+v", legal)
 	}
 	apply(cg.Action{Kind: cg.ActPlay, Actor: 3, Token: aceH})
-	if legal := e.Legal(s, 0); len(legal) != 2 {
+	if legal := e.PhaseLegal(s, 0); len(legal) != 2 {
 		t.Fatalf("player 0 has no hearts and may play anything: %+v", legal)
 	}
 	apply(cg.Action{Kind: cg.ActPlay, Actor: 0, Token: tenS})

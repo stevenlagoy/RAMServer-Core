@@ -3,7 +3,7 @@ package hearts
 import (
 	"testing"
 
-	cg "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
+	cg "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
 )
 
 func TestRandomMatches(t *testing.T) {

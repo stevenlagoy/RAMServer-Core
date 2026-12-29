@@ -1,8 +1,9 @@
 package euchre
 
 import (
-	cg "github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games"
-	"github.com/stevenlagoy/ramserver-core/server/rules_libraries/card_games/decks"
+	"github.com/stevenlagoy/ramserver-core/server/game"
+	cg "github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games"
+	"github.com/stevenlagoy/ramserver-core/server/games_libraries/card_games/decks"
 )
 
 // Name is the game_id clients send in JoinSessionRequest.
@@ -10,7 +11,7 @@ const Name = "euchre"
 
 // Zones are declared once and used as handles everywhere else in the ruleset.
 var (
-	hands = cg.Hand()
+	hands = cg.Hand().WithVisibility(cg.SemiPrivate) // everyone sees how many cards each player holds
 	stock = cg.Stock()
 	kitty = cg.Kitty()
 	trick = cg.Trick()
@@ -31,12 +32,14 @@ func Profile() cg.Profile {
 		Participants: cg.NPairs(2), // four players in two partnerships
 		Deck:         deck,
 		Zones:        []cg.ZoneSpec{hands, stock, kitty, trick, won},
-		Setup: []cg.SetupStep{
-			cg.Fill(stock), cg.Shuffle(stock), cg.RotateDealer(),
-			cg.DealEach(stock, hands, cg.Fixed(5)),
-			cg.Transfer(stock, kitty, cg.All), // the four undealt cards
-		},
+		Setup:        []cg.SetupStep{cg.Fill(stock), cg.RotateDealer()},
 		Phases: []cg.Phase{
+			// The dealer submits "deal"; the shuffle and the deal happen then.
+			cg.DealPhase(
+				cg.Shuffle(stock),
+				cg.DealEach(stock, hands, cg.Fixed(5)),
+				cg.Transfer(stock, kitty, cg.All), // the four undealt cards
+			),
 			chooseTrump(),
 			cg.TrickTaking(
 				cg.TrickZones{Hands: hands, Trick: trick, Won: won},
@@ -45,8 +48,18 @@ func Profile() cg.Profile {
 		},
 		Scoring:  cg.ScoreFunc(score),
 		MatchEnd: cg.FirstToScore(10),
+
+		AnyTime: []cg.AnyTimeRule{cg.Resign()}, // any player may resign at any time
+		OnLeave: cg.EndByScore(),               // if a player leaves, the team with more points wins
+		PublicVars: []cg.PublicVar{
+			cg.Expose("trump", trumpKey, func(t decks.FrenchSuit) any { return t.Name }),
+			cg.Expose("maker", makerKey, func(p cg.PlayerOrder) any { return int(p) }),
+		},
 	}
 }
+
+// New is what the server registers: games.Register(euchre.Name, euchre.New).
+func New() game.Game { return cg.MustBuild(Profile()) }
 
 // chooseTrump is a custom phase. The player after the dealer names the trump suit and becomes
 // the maker. (Real Euchre offers the turned-up card first; this keeps the example short.)
@@ -67,6 +80,12 @@ func chooseTrump() cg.Phase {
 			return nil
 		}),
 		Done: cg.EndFunc(func(s *cg.State) bool { _, ok := cg.Get(s, trumpKey); return ok }),
+		Describe: func(d cg.Deck, a cg.Action) string {
+			if a.Kind == cg.ActDeclare {
+				return "Declare " + decks.FrenchSuits[a.Arg].Name + " as trump"
+			}
+			return ""
+		},
 	}
 }
 
