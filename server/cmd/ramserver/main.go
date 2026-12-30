@@ -12,6 +12,7 @@ import (
 	"github.com/stevenlagoy/ramserver-core/server/ramserver"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/StubGame"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/chess"
+	"github.com/stevenlagoy/ramserver-core/server/rulesets/euchre"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/gofish"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/tictactoe"
 	"github.com/stevenlagoy/ramserver-core/server/rulesets/ultimatetictactoe"
@@ -60,6 +61,7 @@ func registerGames(includeStub bool) *game.Registry {
 	games.Register("tictactoe", func() game.Game { return &tictactoe.Game{} })
 	games.Register("gofish", func() game.Game { return &gofish.Game{} })
 	games.Register("ultimate_tictactoe", func() game.Game { return &ultimatetictactoe.Game{} })
+	games.Register(euchre.Name, func() game.Game { return euchre.New() })
 	if includeStub {
 		games.Register("stub", func() game.Game { return &StubGame.StubGame{} })
 	}
