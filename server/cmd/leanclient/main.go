@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	defaultAddr = "127.0.0.1:8080"
+	defaultAddr = "ws://127.0.0.1:8080/connect"
 	maxFrame    = 64 << 10
 )
 
