@@ -2,7 +2,6 @@ import pytest
 
 from app.github.events import parse_github_event
 
-
 PAYLOAD = {
     "action": "opened",
     "repository": {"full_name": "stevenlagoy/RAMServer-Core"},

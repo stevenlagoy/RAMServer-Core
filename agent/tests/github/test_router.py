@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.github import router as github_router
-from app.github.deliveries import DeliveryStore
+from app.github.deliveries import InMemoryDeliveryStore
 from app.main import app
 
 client = TestClient(app)
@@ -34,10 +34,10 @@ class MockGitHubHandlers:
         dispatched.append(event.delivery_id)
 
 
-def make_signature() -> str:
+def make_signature(payload: bytes = PAYLOAD) -> str:
     digest = hmac.new(
         SECRET.encode("utf-8"),
-        PAYLOAD,
+        payload,
         hashlib.sha256,
     ).hexdigest()
     return f"sha256={digest}"
@@ -56,6 +56,18 @@ def configured_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def delivery_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryDeliveryStore:
+    store = InMemoryDeliveryStore()
+    monkeypatch.setattr(
+        app.state,
+        "delivery_store",
+        store,
+        raising=False,
+    )
+    return store
+
+
+@pytest.fixture
 def mock_github_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         app.state,
@@ -70,22 +82,29 @@ def mock_github_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def webhook_headers(
+    delivery_id: str = "test-delivery-123",
+    event_type: str = "issues",
+    payload: bytes = PAYLOAD,
+) -> dict[str, str]:
+    return {
+        "X-Hub-Signature-256": make_signature(payload),
+        "X-GitHub-Event": event_type,
+        "X-GitHub-Delivery": delivery_id,
+    }
+
+
 def test_valid_webhook(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
     mock_github_handlers: None,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
     dispatched.clear()
 
     response = client.post(
         "/github/webhook",
         content=PAYLOAD,
-        headers={
-            "X-Hub-Signature-256": make_signature(),
-            "X-GitHub-Event": "issues",
-            "X-GitHub-Delivery": "test-delivery-123",
-        },
+        headers=webhook_headers(),
     )
 
     assert response.status_code == 202
@@ -94,18 +113,15 @@ def test_valid_webhook(
 
 def test_invalid_signature(
     configured_settings: None,
-    monkeypatch: pytest.MonkeyPatch,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
+    headers = webhook_headers()
+    headers["X-Hub-Signature-256"] = "sha256=invalid"
 
     response = client.post(
         "/github/webhook",
         content=PAYLOAD,
-        headers={
-            "X-Hub-Signature-256": "sha256=invalid",
-            "X-GitHub-Event": "issues",
-            "X-GitHub-Delivery": "invalid-signature-delivery",
-        },
+        headers=headers,
     )
 
     assert response.status_code == 401
@@ -113,13 +129,13 @@ def test_invalid_signature(
 
 def test_unconfigured_webhook(
     monkeypatch: pytest.MonkeyPatch,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
     monkeypatch.setattr(
         github_router,
         "get_settings",
         lambda: Settings(_env_file=None),
     )
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
 
     response = client.post(
         "/github/webhook",
@@ -131,10 +147,8 @@ def test_unconfigured_webhook(
 
 def test_missing_event_headers(
     configured_settings: None,
-    monkeypatch: pytest.MonkeyPatch,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
-
     response = client.post(
         "/github/webhook",
         content=PAYLOAD,
@@ -148,17 +162,11 @@ def test_missing_event_headers(
 
 def test_duplicate_webhook_is_ignored(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
     mock_github_handlers: None,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
     dispatched.clear()
-
-    headers = {
-        "X-Hub-Signature-256": make_signature(),
-        "X-GitHub-Event": "issues",
-        "X-GitHub-Delivery": "duplicate-test-delivery",
-    }
+    headers = webhook_headers("duplicate-test-delivery")
 
     first = client.post(
         "/github/webhook",
@@ -178,25 +186,18 @@ def test_duplicate_webhook_is_ignored(
 
 def test_ping_event(
     configured_settings: None,
-    monkeypatch: pytest.MonkeyPatch,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
-    monkeypatch.setattr(github_router, "delivery_store", DeliveryStore())
-
     ping_payload = b'{"zen":"Keep it logically awesome."}'
-    digest = hmac.new(
-        SECRET.encode("utf-8"),
-        ping_payload,
-        hashlib.sha256,
-    ).hexdigest()
 
     response = client.post(
         "/github/webhook",
         content=ping_payload,
-        headers={
-            "X-Hub-Signature-256": f"sha256={digest}",
-            "X-GitHub-Event": "ping",
-            "X-GitHub-Delivery": "ping-test-delivery",
-        },
+        headers=webhook_headers(
+            "ping-test-delivery",
+            "ping",
+            ping_payload,
+        ),
     )
 
     assert response.status_code == 202
@@ -204,23 +205,17 @@ def test_ping_event(
 
 def test_invalid_json_payload(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
     payload = b'{"action":'
-
-    digest = hmac.new(
-        SECRET.encode("utf-8"),
-        payload,
-        hashlib.sha256,
-    ).hexdigest()
 
     response = client.post(
         "/github/webhook",
         content=payload,
-        headers={
-            "X-Hub-Signature-256": f"sha256={digest}",
-            "X-GitHub-Event": "issues",
-            "X-GitHub-Delivery": "invalid-json-delivery",
-        },
+        headers=webhook_headers(
+            "invalid-json-delivery",
+            payload=payload,
+        ),
     )
 
     assert response.status_code == 400
@@ -229,23 +224,17 @@ def test_invalid_json_payload(
 
 def test_non_object_json_payload(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
     payload = b'["not", "an", "object"]'
-
-    digest = hmac.new(
-        SECRET.encode("utf-8"),
-        payload,
-        hashlib.sha256,
-    ).hexdigest()
 
     response = client.post(
         "/github/webhook",
         content=payload,
-        headers={
-            "X-Hub-Signature-256": f"sha256={digest}",
-            "X-GitHub-Event": "issues",
-            "X-GitHub-Delivery": "non-object-delivery",
-        },
+        headers=webhook_headers(
+            "non-object-delivery",
+            payload=payload,
+        ),
     )
 
     assert response.status_code == 400
@@ -256,15 +245,15 @@ def test_non_object_json_payload(
 
 def test_unsupported_event(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
 ) -> None:
     response = client.post(
         "/github/webhook",
         content=PAYLOAD,
-        headers={
-            "X-Hub-Signature-256": make_signature(),
-            "X-GitHub-Event": "star",
-            "X-GitHub-Delivery": "unsupported-event-delivery",
-        },
+        headers=webhook_headers(
+            "unsupported-event-delivery",
+            "star",
+        ),
     )
 
     assert response.status_code == 400
@@ -273,18 +262,10 @@ def test_unsupported_event(
 
 def test_failed_webhook_can_be_retried(
     configured_settings: None,
+    delivery_store: InMemoryDeliveryStore,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(
-        app.state,
-        "github_service",
-        None,
-        raising=False,
-    )
-
-    store = DeliveryStore()
-    monkeypatch.setattr(github_router, "delivery_store", store)
-
+    dispatched.clear()
     attempts = 0
 
     class FailingHandlers:
@@ -306,24 +287,19 @@ def test_failed_webhook_can_be_retried(
         lambda service: FailingHandlers(),
     )
 
-    headers = {
-        "X-Hub-Signature-256": make_signature(),
-        "X-GitHub-Event": "issues",
-        "X-GitHub-Delivery": "retry-test-delivery",
-    }
+    headers = webhook_headers("retry-test-delivery")
 
-    with pytest.raises(RuntimeError, match="Temporary handler failure"):
-        client.post(
-            "/github/webhook",
-            content=PAYLOAD,
-            headers=headers,
-        )
-
-    response = client.post(
+    first = client.post(
+        "/github/webhook",
+        content=PAYLOAD,
+        headers=headers,
+    )
+    second = client.post(
         "/github/webhook",
         content=PAYLOAD,
         headers=headers,
     )
 
-    assert response.status_code == 202
+    assert first.status_code == 503
+    assert second.status_code == 202
     assert attempts == 2

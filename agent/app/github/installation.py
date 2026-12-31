@@ -1,12 +1,11 @@
 import asyncio
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
 from app.github.app_auth import create_app_jwt
-
 
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_API_VERSION = "2022-11-28"
@@ -36,7 +35,7 @@ class GitHubAppAuthenticator:
 
     @staticmethod
     def _now() -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
     def _get_lock(self, installation_id: int) -> asyncio.Lock:
         if installation_id not in self._locks:
@@ -78,7 +77,7 @@ class GitHubAppAuthenticator:
                 "GitHub returned a timezone-naive token expiration"
             )
 
-        return expires_at.astimezone(timezone.utc)
+        return expires_at.astimezone(UTC)
 
     async def get_installation_token(
         self,

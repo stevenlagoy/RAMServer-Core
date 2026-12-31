@@ -1,10 +1,10 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from datetime import datetime, timedelta, timezone
 
 from app.github.service import GitHubService
 
@@ -35,7 +35,7 @@ def test_service_retrieves_issue(private_key: str) -> None:
                 json={
                     "token": "ghs_test_token",
                     "expires_at": (
-                        datetime.now(timezone.utc) + timedelta(hours=1)
+                        datetime.now(UTC) + timedelta(hours=1)
                     ).isoformat(),
                 },
             )
@@ -82,7 +82,7 @@ def test_service_creates_comment(private_key: str) -> None:
                 json={
                     "token": "ghs_test_token",
                     "expires_at": (
-                        datetime.now(timezone.utc) + timedelta(hours=1)
+                        datetime.now(UTC) + timedelta(hours=1)
                     ).isoformat(),
                 },
             )

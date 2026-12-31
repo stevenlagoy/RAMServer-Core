@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]",
     "pydantic-settings",
     "PyJWT[crypto]>=2.10,<3.0",
+    "google-cloud-firestore>=2.21,<3.0",
 ]
 
 [project.optional-dependencies]

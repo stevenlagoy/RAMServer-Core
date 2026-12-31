@@ -3,7 +3,6 @@ import hmac
 
 from app.github.webhook import verify_webhook_signature
 
-
 SECRET = "test-webhook-secret"
 PAYLOAD = b'{"action":"opened","issue":{"number":42}}'
 

@@ -1,21 +1,23 @@
+
 import json
 import logging
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app.config import get_settings
-from app.github.webhook import verify_webhook_signature
-from app.github.events import parse_github_event
-from app.github.deliveries import DeliveryStore
+from app.github.deliveries import (
+    DeliveryClaimResult,
+    DeliveryRepository,
+)
 from app.github.dispatcher import EventDispatcher
+from app.github.events import parse_github_event
 from app.github.handlers import GitHubEventHandlers
 from app.github.service import GitHubService
+from app.github.webhook import verify_webhook_signature
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/github", tags=["GitHub"])
-
-delivery_store = DeliveryStore()
 
 
 def get_github_handlers(
@@ -100,19 +102,45 @@ async def receive_webhook(request: Request) -> Response:
             detail=str(exc),
         ) from exc
 
-    if not delivery_store.claim(delivery_id):
-        logger.info("Ignoring duplicate GitHub delivery: %s", delivery_id)
+    delivery_store: DeliveryRepository = request.app.state.delivery_store
+
+    await delivery_store.receive(delivery_id, event_type)
+    claim_result = await delivery_store.claim(delivery_id)
+
+    if claim_result == DeliveryClaimResult.COMPLETED:
+        logger.info("Ignoring completed GitHub delivery: %s", delivery_id)
         return Response(status_code=status.HTTP_202_ACCEPTED)
 
+    if claim_result == DeliveryClaimResult.BUSY:
+        logger.info("GitHub delivery is already processing: %s", delivery_id)
+        return Response(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            headers={"Retry-After": "30"},
+        )
+
     try:
-        service = request.app.state.github_service
+        service = getattr(request.app.state, "github_service", None)
         handlers = get_github_handlers(service)
         event_dispatcher = create_event_dispatcher(handlers)
 
         await event_dispatcher.dispatch(event)
 
-    except Exception:
-        delivery_store.release(delivery_id)
-        raise
+    except Exception as exc:
+        logger.exception("Failed to process GitHub delivery %s", delivery_id)
+
+        try:
+            await delivery_store.fail(delivery_id, str(exc))
+        except Exception:
+            logger.exception(
+                "Could not record failure for GitHub delivery %s",
+                delivery_id,
+            )
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook processing failed; GitHub may retry",
+        ) from exc
+
+    await delivery_store.complete(delivery_id)
 
     return Response(status_code=status.HTTP_202_ACCEPTED)

@@ -1,10 +1,10 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from datetime import datetime, timedelta, timezone
 
 from app.github.installation import GitHubAppAuthenticator
 
@@ -41,7 +41,7 @@ def test_get_installation_token(rsa_keys: tuple[str, str]) -> None:
             json={
                 "token": "ghs_test_installation_token",
                 "expires_at": (
-                    datetime.now(timezone.utc) + timedelta(hours=1)
+                    datetime.now(UTC) + timedelta(hours=1)
                 ).isoformat(),
             },
         )

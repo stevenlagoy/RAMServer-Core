@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 
@@ -15,7 +15,7 @@ def create_app_jwt(
     if not private_key.strip():
         raise ValueError("GitHub App private key must not be empty")
 
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
 
     if current_time.tzinfo is None:
         raise ValueError("Current time must be timezone-aware")
@@ -29,4 +29,5 @@ def create_app_jwt(
         "iss": str(app_id),
     }
 
+    private_key = private_key.replace("\\n", "\n")
     return jwt.encode(payload, private_key, algorithm="RS256")

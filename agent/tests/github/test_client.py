@@ -5,7 +5,6 @@ import pytest
 
 from app.github.client import GitHubClient
 
-
 TOKEN = "ghs_test_installation_token"
 
 

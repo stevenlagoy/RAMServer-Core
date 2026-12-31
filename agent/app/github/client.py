@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -58,9 +59,12 @@ class GitHubClient:
         repository: str,
         issue_number: int,
     ) -> dict[str, Any]:
+        repository_path = (
+           f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
+        )
         data = await self._request(
             "GET",
-            f"/repos/{owner}/{repository}/issues/{issue_number}",
+            f"{repository_path}/issues/{issue_number}",
         )
 
         if not isinstance(data, dict):
@@ -74,9 +78,12 @@ class GitHubClient:
         repository: str,
         pull_number: int,
     ) -> dict[str, Any]:
+        repository_path = (
+           f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
+        )
         data = await self._request(
             "GET",
-            f"/repos/{owner}/{repository}/pulls/{pull_number}",
+            f"{repository_path}/pulls/{pull_number}",
         )
 
         if not isinstance(data, dict):
@@ -94,9 +101,12 @@ class GitHubClient:
         if not body.strip():
             raise ValueError("Comment body must not be empty")
 
+        repository_path = (
+           f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
+        )
         data = await self._request(
             "POST",
-            f"/repos/{owner}/{repository}/issues/{issue_number}/comments",
+            f"{repository_path}/issues/{issue_number}/comments",
             json={"body": body},
         )
 

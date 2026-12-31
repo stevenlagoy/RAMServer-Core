@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Literal
 
-
 GitHubEventType = Literal["issues", "issue_comment", "pull_request"]
 
 SUPPORTED_EVENTS = {

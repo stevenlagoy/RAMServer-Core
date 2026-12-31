@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import jwt
 import pytest
@@ -31,7 +31,7 @@ def rsa_keys() -> tuple[str, str]:
 
 def test_create_app_jwt(rsa_keys: tuple[str, str]) -> None:
     private_key, public_key = rsa_keys
-    now = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 
     token = create_app_jwt(12345, private_key, now)
 
