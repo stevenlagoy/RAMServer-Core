@@ -9,12 +9,12 @@ dependencies = [
     "pydantic-settings",
     "PyJWT[crypto]>=2.10,<3.0",
     "google-cloud-firestore>=2.21,<3.0",
+    "httpx",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "httpx2",
     "ruff",
 ]
 

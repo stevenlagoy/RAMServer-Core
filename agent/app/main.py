@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
             yield
     finally:
         if firestore_client is not None:
-            await firestore_client.close()
+            firestore_client.close()
 
     logger.info("Shutting down %s", settings.app_name)
 
